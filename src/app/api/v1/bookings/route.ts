@@ -1,4 +1,4 @@
-import { parseBookingOrder } from "@/integrations/booking";
+import { parseBookingOrder, requestClock } from "@/integrations/booking";
 
 /** Automatisierte Buchung aus IWRS oder SAP: prüft den Auftrag gegen die Stammdaten. */
 export async function POST(request: Request) {
@@ -11,7 +11,7 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
-  const result = parseBookingOrder(body, new Date());
+  const result = parseBookingOrder(body, requestClock(request.headers));
   if (!result.ok) return Response.json(result.problem, { status: result.problem.status });
   return Response.json(result.ack, { status: 201 });
 }

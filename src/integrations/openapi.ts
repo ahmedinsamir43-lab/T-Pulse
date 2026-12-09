@@ -17,6 +17,16 @@ export const OPENAPI = {
         summary: "Submit a booking order from IWRS or SAP",
         description:
           "Validates the order against study master data and returns a normalized order. The same externalOrderId always yields the same bookingRef.",
+        parameters: [
+          {
+            name: "X-TPulse-Demo-Clock",
+            in: "header",
+            required: false,
+            description:
+              "Demo only: ISO-8601 time of the simulation clock, used as reference time for readyAt. Ignored when TPULSE_DEMO_CLOCK=off.",
+            schema: { type: "string", format: "date-time" },
+          },
+        ],
         requestBody: {
           required: true,
           content: json({ $ref: "#/components/schemas/InboundBookingOrder" }),

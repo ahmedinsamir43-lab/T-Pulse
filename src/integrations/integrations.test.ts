@@ -2,8 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import { addReadings, clearReadings, getReadings } from "@/server/telemetryBuffer";
 
-import { bookingRef, parseBookingOrder } from "./booking";
+import { createShipment } from "@/engine/booking";
+import { planInitial, planOf } from "@/engine/routing";
+import { telemetryAt } from "@/engine/telemetry";
+import type { Shipment } from "@/engine/types";
+
+import { bookingRef, DEMO_CLOCK_HEADER, parseBookingOrder, requestClock } from "./booking";
 import { parseTelemetryMessage } from "./logger";
+import { lastMessage, SimulatedLoggerProvider } from "./simulatedLogger";
 
 const NOW = new Date("2026-12-09T10:00:00Z");
 const order = {
@@ -124,5 +130,72 @@ describe("Logger-Schnittstelle", () => {
     });
     expect(getReadings("RTC-240117")).toHaveLength(2);
     expect(getReadings("RTC-240117", "2026-12-09T09:52:00Z").map((r) => r.seq)).toEqual([2]);
+  });
+});
+
+describe("Demo-Uhr der Buchungsschnittstelle", () => {
+  const headers = (value?: string) =>
+    new Headers(value === undefined ? {} : { [DEMO_CLOCK_HEADER]: value });
+
+  it("übernimmt die Simulationszeit aus dem Kopf", () => {
+    expect(requestClock(headers("2026-12-10T01:00:00.000Z"), undefined).toISOString()).toBe(
+      "2026-12-10T01:00:00.000Z",
+    );
+  });
+
+  it("fällt ohne oder mit ungültigem Kopf auf die Serverzeit zurück", () => {
+    const before = Date.now();
+    expect(requestClock(headers(), undefined).getTime()).toBeGreaterThanOrEqual(before);
+    expect(requestClock(headers("gestern"), undefined).getTime()).toBeGreaterThanOrEqual(before);
+  });
+
+  it("lässt sich für den Produktivbetrieb abschalten", () => {
+    const before = Date.now();
+    expect(requestClock(headers("2020-01-01T00:00:00Z"), "off").getTime()).toBeGreaterThanOrEqual(
+      before,
+    );
+  });
+});
+
+describe("Simulierter Logger hinter der Anbieter-Schnittstelle", () => {
+  const bookedAt = new Date("2026-12-09T20:00:00Z");
+  const base = createShipment(
+    {
+      studyId: "study-hlx-onc-301",
+      originOrgId: "org-charite",
+      readyAt: "2026-12-10T01:00:00Z",
+      kitNumbers: ["KIT-301-04101"],
+      subject: { pseudonym: "DE-001-0142" },
+      source: "manual",
+    },
+    [],
+    bookedAt,
+    "site",
+  );
+  const shipment: Shipment = { ...base, route: planInitial(base) };
+  const plan = planOf(shipment)!;
+  const pickup = new Date(plan.pickupAt).getTime();
+  let now = pickup + 2 * 3600_000;
+  const provider = new SimulatedLoggerProvider(() => ({ shipments: [shipment], now }));
+
+  it("liefert nur, was bis zur Simulationszeit übertragen wurde", async () => {
+    const early = await provider.fetchReadings(shipment.loggerDeviceId);
+    expect(early.length).toBeGreaterThan(5);
+    expect(early.every((reading) => new Date(reading.recordedAt).getTime() <= now)).toBe(true);
+    expect(early[0]).not.toHaveProperty("receivedAt");
+    // Messungen bestehen die Prüfung der Webhook-Schnittstelle
+    const message = lastMessage(shipment, telemetryAt(shipment, plan, now));
+    expect(message?.deviceId).toBe(shipment.loggerDeviceId);
+    expect(parseTelemetryMessage(message).ok).toBe(true);
+
+    const since = early[early.length - 1]!.recordedAt;
+    now += 3600_000;
+    const later = await provider.fetchReadings(shipment.loggerDeviceId, since);
+    expect(later.length).toBeGreaterThan(0);
+    expect(later.every((reading) => reading.recordedAt > since)).toBe(true);
+  });
+
+  it("kennt keine Messungen fremder Geräte", async () => {
+    expect(await provider.fetchReadings("RTC-0000-XX")).toEqual([]);
   });
 });

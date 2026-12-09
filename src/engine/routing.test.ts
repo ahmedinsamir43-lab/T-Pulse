@@ -162,7 +162,7 @@ describe("Erstplanung", () => {
 
 describe("Störungen", () => {
   it("meldet einen verpassten Anschluss, wenn der Stau den Puffer übersteigt", () => {
-    const plan = planOf(disrupt(boston(), "traffic_first_mile"))!;
+    const plan = planOf(disrupt(boston(), "traffic"))!;
     expect(plan.risk).toBe("missed");
     expect(plan.eta).toBeNull();
     expect(plan.issues).toEqual([
@@ -200,13 +200,13 @@ describe("Störungen", () => {
   });
 
   it("wertet einen gestrichenen Flug als fehlenden Anschluss", () => {
-    const plan = planOf(disrupt(singapore(), "flight_cancelled_first"))!;
+    const plan = planOf(disrupt(singapore(), "flight_cancelled"))!;
     expect(plan.risk).toBe("missed");
     expect(plan.issues[0]).toMatchObject({ type: "flight_cancelled" });
   });
 
   it("ignoriert aufgehobene Störungen", () => {
-    const shipment = disrupt(boston(), "traffic_first_mile");
+    const shipment = disrupt(boston(), "traffic");
     const cleared = {
       ...shipment,
       disruptions: shipment.disruptions!.map((item) => ({ ...item, clearedAt: NOW.toISOString() })),
@@ -221,7 +221,7 @@ describe("Umplanung", () => {
   });
 
   it("bietet nach dem Stau den Weg über den Re-Icing-Hub Frankfurt an", () => {
-    const shipment = disrupt(boston(), "traffic_first_mile");
+    const shipment = disrupt(boston(), "traffic");
     const options = proposeOptions(shipment);
     expect(options.length).toBeGreaterThanOrEqual(2);
     const hub = options.find((option) => option.tags.includes("reicing"))!;
@@ -240,7 +240,7 @@ describe("Umplanung", () => {
   });
 
   it("bietet einen Ausweichflughafen mit Straßenzustellung an", () => {
-    const options = proposeOptions(disrupt(boston(), "traffic_first_mile"));
+    const options = proposeOptions(disrupt(boston(), "traffic"));
     const alternative = options.find((option) => option.tags.includes("alt_airport"))!;
     expect(alternative.itinerary.destAirportId).toBe("jfk");
     expect(alternative.plan.steps.at(-1)).toMatchObject({ fromNodeId: "jfk", kind: "road" });
@@ -248,7 +248,7 @@ describe("Umplanung", () => {
   });
 
   it("ordnet sichere Optionen vor riskante und frühe vor späte", () => {
-    const options = proposeOptions(disrupt(boston(), "traffic_first_mile"));
+    const options = proposeOptions(disrupt(boston(), "traffic"));
     const rank = { ok: 0, at_risk: 1, breach: 2, missed: 3 };
     for (let i = 1; i < options.length; i++) {
       const a = options[i - 1]!;
@@ -260,7 +260,7 @@ describe("Umplanung", () => {
   });
 
   it("schlägt ab der Zentrale die Ausweichroute über Höchst vor und hält den Flug", () => {
-    const shipment = disrupt(princeton(), "traffic_first_mile");
+    const shipment = disrupt(princeton(), "traffic");
     const original = planOf(princeton())!;
     const options = proposeOptions(shipment);
     const road = options[0]!;
@@ -285,7 +285,7 @@ describe("Umplanung", () => {
   });
 
   it("verschiebt bei gestrichenem Flug die Abholung, statt die Box warten zu lassen", () => {
-    const shipment = disrupt(singapore(), "flight_cancelled_first");
+    const shipment = disrupt(singapore(), "flight_cancelled");
     const options = proposeOptions(shipment);
     expect(options.length).toBeGreaterThanOrEqual(2);
     for (const option of options) {
@@ -302,7 +302,7 @@ describe("Umplanung", () => {
   });
 
   it("liefert nach Übernahme einer Option wieder eine sichere Kette", () => {
-    const shipment = disrupt(boston(), "traffic_first_mile");
+    const shipment = disrupt(boston(), "traffic");
     const option = proposeOptions(shipment)[0]!;
     const rerouted: Shipment = {
       ...shipment,

@@ -5,6 +5,8 @@
  * Kern ist ein Vorwärtsdurchlauf über die Transportkette. Flüge sind feste Termine: Eine
  * Verspätung davor wird vom Puffer aufgefangen oder der Anschluss ist verpasst. Die Haltezeit
  * der Verpackung läuft ab Pack-out bei der Abholung und beginnt nach einem Re-Icing neu.
+ * Ein Re-Icing am Abflug- oder Umladeflughafen liegt unmittelbar vor dem Abflug, am
+ * Zielflughafen läuft es parallel zur Importabfertigung.
  *
  * Herkunft: Vorwärtssimulation eines Zeitplans nach route-optimizer (backend/app/timeplan.py),
  * Distanzschätzung nach tms/geo.py.
@@ -47,6 +49,8 @@ const DEFAULT_TRANSFER_MIN = 150;
 const DEFAULT_REICING_MIN = 120;
 const MAX_FLIGHTS = 2;
 const MAX_PROPOSALS = 4;
+/** Vorlauf, den eine Umbuchung auf einen anderen Flug mindestens braucht */
+export const REBOOK_LEAD_MIN = 60;
 
 /** Sicherheitspuffer auf die Haltezeit: 10 %, mindestens 4 Stunden. */
 export function safetyBufferMin(holdTimeH: number): number {
@@ -137,7 +141,7 @@ function effects(disruptions: readonly Disruption[]): Effects {
   const delayMin = new Map<string, number>();
   const cancelled = new Set<string>();
   for (const disruption of disruptions) {
-    if (disruption.clearedAt) continue;
+    if (disruption.clearedAt || disruption.kind === "tarmac_heat") continue;
     if (disruption.kind === "flight_cancelled") cancelled.add(disruption.stepId);
     else {
       delayMin.set(disruption.stepId, (delayMin.get(disruption.stepId) ?? 0) + disruption.delayMin);
@@ -200,14 +204,28 @@ function timeline(ctx: Context, itinerary: Itinerary, pickupAt: number, fx: Effe
     t = end;
   };
 
-  const reice = (node: NetworkNode, stage: Stage): void => {
-    if (!itinerary.reicingAt.includes(node.id)) return;
+  const blank = (step: Omit<RawStep, "start" | "end" | "slackMin" | "missed">): void => {
+    steps.push({ ...step, start: null, end: null, slackMin: 0, missed: false });
+  };
+
+  /** Re-Icing an einer Station: Schritt, Dauer einschließlich Störung und frühester Beginn. */
+  const reicing = (node: NetworkNode) => {
+    if (!itinerary.reicingAt.includes(node.id)) return undefined;
     const id = `reicing:${node.id}`;
     const required = node.handling?.reicingMin ?? DEFAULT_REICING_MIN;
-    push(
-      { id, kind: "reicing", stage, fromNodeId: node.id, toNodeId: node.id, requiredMin: required },
-      required + (fx.delayMin.get(id) ?? 0),
-    );
+    const from = itinerary.reicingFrom?.[node.id];
+    return {
+      step: {
+        id,
+        kind: "reicing" as const,
+        stage: "main_leg" as const,
+        fromNodeId: node.id,
+        toNodeId: node.id,
+        requiredMin: required,
+      },
+      durationMin: required + (fx.delayMin.get(id) ?? 0),
+      notBefore: from ? ms(from) : Number.NEGATIVE_INFINITY,
+    };
   };
 
   // First Mile
@@ -245,7 +263,6 @@ function timeline(ctx: Context, itinerary: Itinerary, pickupAt: number, fx: Effe
     const dep = new Date(flight.dep).getTime() + (fx.delayMin.get(flightId) ?? 0) * MIN;
     const cancelled = fx.cancelled.has(flightId);
 
-    reice(at, "main_leg");
     const ground = {
       id: groundId,
       kind,
@@ -265,11 +282,14 @@ function timeline(ctx: Context, itinerary: Itinerary, pickupAt: number, fx: Effe
       distanceKm: Math.round(haversineKm(at.lat, at.lng, to.lat, to.lng)),
     };
     const needed = required + (fx.delayMin.get(groundId) ?? 0);
+    const fresh = reicing(at);
     if (t !== null) {
-      const ready: number = t + needed * MIN;
+      const handled: number = t + needed * MIN;
+      const ready = fresh ? Math.max(handled, fresh.notBefore) + fresh.durationMin * MIN : handled;
       if (cancelled || ready > dep) {
         // Abfertigung endet ohne Anschluss; alles Weitere ist offen
         push(ground, needed);
+        if (fresh) blank(fresh.step);
         steps.push({ ...flightStep, start: null, end: null, slackMin: 0, missed: true });
         issues.push(
           cancelled
@@ -282,35 +302,47 @@ function timeline(ctx: Context, itinerary: Itinerary, pickupAt: number, fx: Effe
         );
         t = null;
       } else {
-        push(ground, needed, dep);
+        // Frisches Kühlmittel unmittelbar vor dem Abflug
+        push(ground, needed, dep - (fresh?.durationMin ?? 0) * MIN);
+        if (fresh) push(fresh.step, fresh.durationMin);
         push(flightStep, service.durationMin);
       }
     } else {
-      push(ground, needed);
-      push(flightStep, service.durationMin);
+      blank(ground);
+      if (fresh) blank(fresh.step);
+      blank(flightStep);
     }
     at = to;
   });
 
   // Import und Last Mile. Ein Re-Icing am Zielflughafen läuft unter Zollaufsicht parallel
-  // zur Importabfertigung und verlängert sie nur, wenn es länger dauert als diese.
+  // zur Importabfertigung und verlängert sie nur, wenn es später endet als diese.
   const landed: number | null = t;
-  reice(destAirport, "main_leg");
   const importId = `import:${destAirport.id}`;
   const importMin = destAirport.handling?.importMin ?? 180;
-  const importNeeded = importMin + (fx.delayMin.get(importId) ?? 0);
-  const elapsedMin = landed !== null && t !== null ? (t - landed) / MIN : 0;
-  push(
-    {
-      id: importId,
-      kind: "import",
-      stage: "main_leg",
-      fromNodeId: destAirport.id,
-      toNodeId: destAirport.id,
-      requiredMin: importMin,
-    },
-    Math.max(0, importNeeded - elapsedMin),
-  );
+  const importStep = {
+    id: importId,
+    kind: "import" as const,
+    stage: "main_leg" as const,
+    fromNodeId: destAirport.id,
+    toNodeId: destAirport.id,
+    requiredMin: importMin,
+  };
+  const freshAtDest = reicing(destAirport);
+  if (landed === null) {
+    if (freshAtDest) blank(freshAtDest.step);
+    blank(importStep);
+  } else {
+    let cleared = landed + (importMin + (fx.delayMin.get(importId) ?? 0)) * MIN;
+    if (freshAtDest) {
+      const start = Math.max(landed, freshAtDest.notBefore);
+      const end = start + freshAtDest.durationMin * MIN;
+      steps.push({ ...freshAtDest.step, start, end, slackMin: 0, missed: false });
+      cleared = Math.max(cleared, end);
+    }
+    steps.push({ ...importStep, start: landed, end: cleared, slackMin: 0, missed: false });
+    t = cleared;
+  }
   const last = roadLeg(destAirport.id, ctx.destination.id);
   const lastId = `road:${destAirport.id}>${ctx.destination.id}`;
   push(
@@ -531,6 +563,10 @@ interface Search {
   minGroundIndex: number;
   destAirportIds: string[];
   disruptions: readonly Disruption[];
+  /** Aktuelle Zeit: neue Flüge und neues Re-Icing dürfen nicht in der Vergangenheit liegen */
+  now?: number;
+  /** Frühester Beginn der bereits festgelegten Re-Icing-Stationen */
+  baseReicingFrom?: Record<string, string>;
 }
 
 interface Candidate {
@@ -553,7 +589,10 @@ function candidates(shipment: Shipment, search: Search): Candidate[] {
   const startIata = lastFrozen
     ? getService(lastFrozen.serviceId).toIata
     : (ctx.originAirport.iata ?? "");
-  const earliest = lastFrozen ? arrivalOf(lastFrozen) : (search.fixedPickup ?? search.minPickup);
+  const earliest = Math.max(
+    lastFrozen ? arrivalOf(lastFrozen) : (search.fixedPickup ?? search.minPickup),
+    search.now === undefined ? Number.NEGATIVE_INFINITY : search.now + REBOOK_LEAD_MIN * MIN,
+  );
 
   const complete = lastFrozen !== undefined && destIatas.includes(startIata);
   const tails = complete
@@ -599,11 +638,20 @@ function candidates(shipment: Shipment, search: Search): Candidate[] {
           pickup = ms(first.dep) - lead * MIN;
           if (pickup < search.minPickup) return undefined;
         }
+        const reicingFrom: Record<string, string> = {};
+        for (const nodeId of reicingAt) {
+          const from =
+            nodeId === extra?.id && search.now !== undefined
+              ? iso(search.now)
+              : search.baseReicingFrom?.[nodeId];
+          if (from) reicingFrom[nodeId] = from;
+        }
         const itinerary: Itinerary = {
           firstMileRouteId: road.routeId,
           flights,
           destAirportId: destAirport.id,
           reicingAt,
+          ...(Object.keys(reicingFrom).length > 0 ? { reicingFrom } : {}),
         };
         const plan = tryEvaluate(shipment, itinerary, iso(pickup), search.disruptions);
         return !plan || plan.risk === "missed"
@@ -694,11 +742,13 @@ function tagsOf(current: RouteState, candidate: Candidate): ProposalTag[] {
 }
 
 /**
- * Handlungsoptionen, wenn die Kette gefährdet ist. Alles vor der frühesten Störung gilt als
- * geschehen und bleibt unverändert; dahinter sucht die Engine andere Flüge, Umladungen über
- * einen Hub, Ausweichflughäfen, eine andere Straßenroute und Re-Icing-Stationen.
+ * Handlungsoptionen, wenn die Kette gefährdet ist. Was bereits geschehen ist, bleibt
+ * unverändert: mit `now` alles vor der aktuellen Zeit (abgeflogene und nicht mehr umbuchbare
+ * Flüge, die Abholung, begonnenes Re-Icing), ohne `now` alles vor der frühesten Störung.
+ * Dahinter sucht die Engine andere Flüge, Umladungen über einen Hub, Ausweichflughäfen,
+ * eine andere Straßenroute und Re-Icing-Stationen.
  */
-export function proposeOptions(shipment: Shipment): Proposal[] {
+export function proposeOptions(shipment: Shipment, now?: number): Proposal[] {
   const route = shipment.route;
   if (!route) return [];
   const disruptions = activeDisruptions(shipment);
@@ -706,21 +756,36 @@ export function proposeOptions(shipment: Shipment): Proposal[] {
   if (current.risk === "ok") return [];
 
   const study = getStudy(shipment.studyId);
-  const affected = new Set(disruptions.map((disruption) => disruption.stepId));
+  const affected = new Set(
+    disruptions.filter((item) => item.kind !== "tarmac_heat").map((item) => item.stepId),
+  );
   const position = current.steps.findIndex((step) => affected.has(step.id));
   const at = position < 0 ? 0 : position;
   const hit = current.steps[at]!;
+  const pickup = ms(route.pickupAt);
+  const beforePickup = now === undefined || now < pickup;
+  const committedBy = now === undefined ? undefined : now + REBOOK_LEAD_MIN * MIN;
 
-  const frozen: FlightRef[] = [];
-  let groundIndex = 0;
+  // Flüge vor der Störung und solche, die abgeflogen oder nicht mehr umbuchbar sind
+  let fixedFlights = 0;
+  let flightIndex = 0;
   current.steps.forEach((step, index) => {
-    if (step.kind !== "flight" || index >= at) return;
-    const flight = route.itinerary.flights[frozen.length];
-    if (flight) frozen.push(flight);
-    groundIndex += 1;
+    if (step.kind !== "flight") return;
+    flightIndex += 1;
+    const flown = committedBy !== undefined && step.start !== null && ms(step.start) <= committedBy;
+    if (index < at || flown) fixedFlights = flightIndex;
   });
+  const frozen = route.itinerary.flights.slice(0, fixedFlights);
+
+  const importStep = current.steps.find((step) => step.kind === "import");
+  const leftAirport =
+    now !== undefined &&
+    importStep !== undefined &&
+    importStep.end !== null &&
+    ms(importStep.end) <= now;
   // Hinter der Importabfertigung gibt es keine Station mehr für ein Re-Icing
-  const minGroundIndex = hit.stage === "last_mile" ? Number.POSITIVE_INFINITY : groundIndex;
+  const minGroundIndex =
+    hit.stage === "last_mile" || leftAirport ? Number.POSITIVE_INFINITY : frozen.length;
   const allFlown = frozen.length === route.itinerary.flights.length;
   const firstFlightHit = hit.kind === "flight" && frozen.length === 0;
   const roadHit = at === 0 && hit.kind === "road";
@@ -732,23 +797,30 @@ export function proposeOptions(shipment: Shipment): Proposal[] {
       .map((flight) => hubNode(getService(flight.serviceId).toIata).id),
     route.itinerary.destAirportId,
   ];
+  const begun = (nodeId: string) => {
+    const step = current.steps.find((item) => item.id === `reicing:${nodeId}`);
+    return now !== undefined && step?.start != null && ms(step.start) <= now;
+  };
   const baseReicing = route.itinerary.reicingAt.filter(
-    (nodeId) => grounds.indexOf(nodeId) < minGroundIndex,
+    (nodeId) => grounds.indexOf(nodeId) < minGroundIndex || begun(nodeId),
   );
 
   const origin = orgNode(shipment.originOrgId)!;
   const routes = roadRoutes(origin.id, study.lane.originAirportId).map((item) => item.id);
   const found = candidates(shipment, {
     frozen,
-    fixedPickup: firstFlightHit ? null : ms(route.pickupAt),
-    minPickup: ms(route.pickupAt),
-    roadRouteIds: roadHit && routes.length > 0 ? routes : [route.itinerary.firstMileRouteId],
+    fixedPickup: firstFlightHit && beforePickup ? null : pickup,
+    minPickup: Math.max(pickup, now ?? pickup),
+    roadRouteIds:
+      roadHit && beforePickup && routes.length > 0 ? routes : [route.itinerary.firstMileRouteId],
     baseReicing,
     minGroundIndex,
     destAirportIds: allFlown
       ? [route.itinerary.destAirportId]
       : [study.lane.destAirportId, ...(study.lane.altDestAirportIds ?? [])],
     disruptions,
+    now,
+    baseReicingFrom: route.itinerary.reicingFrom,
   });
 
   const currentSignature = signature(route.itinerary, route.pickupAt);

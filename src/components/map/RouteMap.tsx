@@ -2,15 +2,24 @@
 
 import "leaflet/dist/leaflet.css";
 
-import type { LayerGroup, Map as LeafletMap } from "leaflet";
+import type { LayerGroup, Map as LeafletMap, Marker } from "leaflet";
 import { useEffect, useRef, useState } from "react";
 
-import { HQ_ROUTES } from "@/data/hqRoutes";
 import { getNode } from "@/data/network";
-import { greatCircle } from "@/engine/geo";
+import { stepPath } from "@/engine/progress";
 import type { PlanStep, Stage } from "@/engine/types";
 
-import { ATTRIBUTION, type Leaflet, LINE, nodeIcon, nodeTooltip, TILE_URL } from "./leaflet";
+import {
+  ATTRIBUTION,
+  escapeHtml,
+  type Leaflet,
+  LINE,
+  liveIcon,
+  type LivePoint,
+  nodeIcon,
+  nodeTooltip,
+  TILE_URL,
+} from "./leaflet";
 
 export interface RouteMapLeg {
   step: PlanStep;
@@ -21,13 +30,14 @@ export interface RouteMapLeg {
 /**
  * Karte einer Transportkette: Straßenabschnitte (vermessene Route ab der Zentrale, sonst
  * Luftlinie), Flüge als Großkreis, Re-Icing-Stationen hervorgehoben. Verpasste und offene
- * Abschnitte sind gestrichelt.
+ * Abschnitte sind gestrichelt. `position` zeigt den aktuellen Aufenthaltsort der Sendung.
  */
 export function RouteMap({
   legs,
   reicingAt,
   focus = "all",
   hqLabel,
+  position,
   className = "",
 }: {
   legs: RouteMapLeg[];
@@ -35,12 +45,15 @@ export function RouteMap({
   /** Kartenausschnitt: gesamte Route oder ein Abschnitt */
   focus?: Stage | "all";
   hqLabel: string;
+  position?: LivePoint;
   className?: string;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<LeafletMap | null>(null);
   const layerRef = useRef<LayerGroup | null>(null);
   const leafletRef = useRef<Leaflet | null>(null);
+  const liveRef = useRef<Marker | null>(null);
+  const fitRef = useRef("");
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -60,6 +73,7 @@ export function RouteMap({
       mapRef.current?.remove();
       mapRef.current = null;
       layerRef.current = null;
+      liveRef.current = null;
     };
   }, []);
 
@@ -77,14 +91,7 @@ export function RouteMap({
       const from = getNode(step.fromNodeId);
       const to = getNode(step.toNodeId);
       for (const id of [from.id, to.id]) if (!nodeIds.includes(id)) nodeIds.push(id);
-      const surveyed = HQ_ROUTES.find((route) => route.id === step.roadRouteId)?.path;
-      const path: [number, number][] =
-        step.kind === "flight"
-          ? greatCircle([from.lat, from.lng], [to.lat, to.lng])
-          : (surveyed ?? [
-              [from.lat, from.lng],
-              [to.lat, to.lng],
-            ]);
+      const path = stepPath(step);
       const lost = step.status === "missed" || step.status === "unreachable";
       const color = lost
         ? step.status === "missed"
@@ -122,10 +129,36 @@ export function RouteMap({
     }
 
     map.invalidateSize();
-    if (bounds.length > 0) {
+    // Ausschnitt nur neu setzen, wenn sich Weg oder Fokus ändern, nicht bei jedem Zeitschritt
+    const fitKey = `${focus}|${legs.map(({ step }) => `${step.id}:${step.roadRouteId ?? ""}`).join(",")}`;
+    if (bounds.length > 0 && fitRef.current !== fitKey) {
+      fitRef.current = fitKey;
       map.fitBounds(L.latLngBounds(bounds), { padding: [44, 44], maxZoom: 13 });
     }
   }, [ready, legs, reicingAt, focus, hqLabel]);
+
+  useEffect(() => {
+    const L = leafletRef.current;
+    const map = mapRef.current;
+    if (!ready || !L || !map) return;
+    if (!position) {
+      liveRef.current?.remove();
+      liveRef.current = null;
+      return;
+    }
+    if (!liveRef.current) {
+      liveRef.current = L.marker([position.lat, position.lng], {
+        icon: liveIcon(L, position.tone),
+        zIndexOffset: 2000,
+        keyboard: false,
+      }).addTo(map);
+    } else {
+      liveRef.current.setLatLng([position.lat, position.lng]);
+      liveRef.current.setIcon(liveIcon(L, position.tone));
+    }
+    liveRef.current.unbindTooltip();
+    liveRef.current.bindTooltip(escapeHtml(position.label), { direction: "top", offset: [0, -10] });
+  }, [ready, position]);
 
   return <div ref={container} className={`tp-map z-0 ${className}`} role="application" />;
 }

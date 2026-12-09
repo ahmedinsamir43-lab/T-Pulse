@@ -14,6 +14,7 @@ import { Fragment, type ReactNode } from "react";
 
 import { Pill, type Tone } from "@/components/ui/Pill";
 import { getNode, orgNode } from "@/data/network";
+import { stepState } from "@/engine/progress";
 import type { PlanStep, RoutePlan, Shipment, Stage, StepKind } from "@/engine/types";
 import { useT } from "@/i18n/useT";
 import { formatDuration, formatLocal, formatNumber } from "@/lib/format";
@@ -32,8 +33,19 @@ const ICON: Record<StepKind, LucideIcon> = {
 
 const STAGES: Stage[] = ["first_mile", "main_leg", "last_mile"];
 
-/** Zeitplan der Transportkette: Soll und Prognose je Schritt, gegliedert nach Abschnitten. */
-export function RouteTimeline({ shipment, plan }: { shipment: Shipment; plan: RoutePlan }) {
+/**
+ * Zeitplan der Transportkette: Soll und Prognose je Schritt, gegliedert nach Abschnitten.
+ * Mit `now` sind abgeschlossene Schritte und der laufende Schritt gekennzeichnet.
+ */
+export function RouteTimeline({
+  shipment,
+  plan,
+  now,
+}: {
+  shipment: Shipment;
+  plan: RoutePlan;
+  now?: number;
+}) {
   const { t, lang } = useT();
   const origin = orgNode(shipment.originOrgId);
   const destination = orgNode(shipment.destOrgId);
@@ -173,8 +185,13 @@ export function RouteTimeline({ shipment, plan }: { shipment: Shipment; plan: Ro
                   {steps.map((step) => {
                     const Icon = ICON[step.kind];
                     const lost = step.status === "missed" || step.status === "unreachable";
+                    const state = now === undefined ? "pending" : stepState(step, now);
                     return (
-                      <tr key={step.id} className="border-b border-line">
+                      <tr
+                        key={step.id}
+                        aria-current={state === "active" ? "step" : undefined}
+                        className={`border-b border-line ${state === "active" ? "bg-accent-soft" : ""}`}
+                      >
                         <td className={cell}>
                           <span className="flex items-start gap-2.5">
                             <Icon
@@ -206,7 +223,19 @@ export function RouteTimeline({ shipment, plan }: { shipment: Shipment; plan: Ro
                             step.status === "delayed" ? "text-warn-text" : "text-fg",
                           )}
                         </td>
-                        <td className={cell}>{status(step)}</td>
+                        <td className={cell}>
+                          {status(step)}
+                          {state === "active" && (
+                            <span className="mt-1 block text-[11px] font-semibold text-accent-text">
+                              {t("route.state.active")}
+                            </span>
+                          )}
+                          {state === "done" && (
+                            <span className="mt-1 block text-[11px] text-fg-subtle">
+                              {t("route.state.done")}
+                            </span>
+                          )}
+                        </td>
                       </tr>
                     );
                   })}

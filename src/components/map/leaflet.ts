@@ -34,6 +34,27 @@ const KIND_GLYPH: Record<NodeKind, string> = {
   depot: "D",
 };
 
+export type LiveTone = "ok" | "warn" | "bad";
+
+export interface LivePoint {
+  id: string;
+  lat: number;
+  lng: number;
+  tone: LiveTone;
+  /** Text des Tooltips */
+  label: string;
+}
+
+/** Pulsierender Marker für die aktuelle Position einer Sendung. */
+export function liveIcon(L: Leaflet, tone: LiveTone): DivIcon {
+  return L.divIcon({
+    className: "",
+    html: `<div class="tp-live" data-tone="${tone}"></div>`,
+    iconSize: [16, 16],
+    iconAnchor: [8, 8],
+  });
+}
+
 export function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 }

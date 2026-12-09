@@ -15,7 +15,7 @@ manipulationserkennbarer Audit Trail.
 | ----------- | --------------------------------------------------------------------------------- | ------- |
 | M1          | Fundament, Stammdaten, Rollen (RBAC), Buchung, Schnittstellen, Audit Trail, Karte | fertig  |
 | M2          | Multi-Leg-Routing, Haltezeit-Budget, Störungs-Engine, Re-Icing-Vorschläge         | fertig  |
-| M3          | Live-Simulation, Telemetrie-Chart, Predictive Alerts, Demo-Trigger                | geplant |
+| M3          | Live-Simulation, Telemetrie-Chart, Predictive Alerts, Demo-Trigger, Weltrouten    | fertig  |
 | M4          | GDP-Bericht (Druck/PDF), Cloud-Run-Deployment, Feinschliff                        | geplant |
 
 ## Start
@@ -91,6 +91,29 @@ npm run build
 Der Flugplan ist ein Demo-Flugplan: Relationen und Flugzeiten sind realistisch, Flugnummern und
 Abflugzeiten erfunden. Eine vollautomatische Flugumbuchung wird bewusst nicht simuliert.
 
+## Was M3 kann
+
+- **Simulationsuhr** – Leiste unter der Navigation: Start/Pause, 1×/2×/5×/10× (1× = eine simulierte
+  Minute je Sekunde), „+1 h“ und „Nächstes Ereignis“. Die Uhr ist die Systemzeit der Demo; Status,
+  Messwerte, Warnungen und Audit-Einträge tragen diese Zeit. Bei einer neuen Warnung hält sie an.
+- **Live-Tracking** – Meilenstein-Zeitstrahl (gebucht, abgeholt, Abflug, Umladung, Landung, Zoll
+  frei, zugestellt) mit Soll, Prognose und Verspätung; Position auf Routen- und Weltkarte.
+- **Live-Telemetrie** – Verlauf der Produkttemperatur mit GDP-Grenzen, darunter Umgebung, Licht
+  (Boxöffnung), Schock und Batterie; Fadenkreuz mit Messwerten, Tabelle, letzte Logger-Nachricht.
+  Im Flug puffert der Logger und liefert nach der Landung nach.
+- **Predictive Alerts** – Vorwarnung (gelb), sobald der Temperaturtrend eine Grenze vor der
+  Zustellung erreichen würde; Exkursion (rot) bei Verletzung. Dazu Haltezeit, verpasster Anschluss,
+  Boxöffnung, Schock und Batterie. Die Leitstelle quittiert mit Bewertung; das steht im Audit Trail.
+- **Demo-Störfälle** – Stau (+90 min), Standzeit auf dem Vorfeld (45 min bei 45 °C) und Zollbeschau
+  (+24 h) wirken auf Zeitplan und Wärmemodell. Umplanung und Re-Icing ändern nur, was noch vor der
+  Sendung liegt.
+- **Kundensicht** – Sponsor und Studienzentrum verfolgen ihre Sendungen live und nur lesend; ein
+  Zentrum sieht seine Abgänge und, als Empfänger von Prüfpräparaten, seine Zugänge.
+- **Weltweite Relationen** – sieben Demosendungen in unterschiedlichen Phasen, darunter São Paulo →
+  Miami (ohne Europa), Johannesburg → Singapur über Dubai, Singapur → Sydney und Frankfurt → Tokio.
+
+Messwerte sind simuliert (vereinfachtes Wärmemodell), keine Daten realer Geräte.
+
 ## Schnittstellen
 
 | Methode | Pfad                                 | Zweck                                                    |
@@ -105,6 +128,10 @@ Ist die Umgebungsvariable `TPULSE_WEBHOOK_SECRET` gesetzt, verlangt der Telemetr
 Header `X-TPulse-Signature: sha256=<hex>` (HMAC-SHA256 über den unveränderten Body). Ohne die
 Variable werden Messungen unsigniert angenommen – nur für die Demo gedacht.
 
+Die Demo rechnet in Simulationszeit. Die Buchungsmaske nennt dem Server ihre Uhr im Header
+`X-TPulse-Demo-Clock`, damit „abholbereit ab“ gegen dieselbe Zeit geprüft wird. Mit
+`TPULSE_DEMO_CLOCK=off` gilt allein die Serverzeit.
+
 Beispiel:
 
 ```bash
@@ -118,11 +145,13 @@ curl -X POST http://localhost:3000/api/v1/telemetry \
 ```
 src/
   engine/        reine TypeScript-Logik ohne Framework: Typen, RBAC, Buchung, Routing, Störungen,
-                 Audit, Geo, Zeitzonen, SHA-256
+                 Fortschritt, Telemetrie (Wärmemodell), Warnungen, Simulation, Audit, Geo,
+                 Zeitzonen, SHA-256
   data/          Stammdaten, Demo-Flugplan und vorab berechnete Straßenrouten
-  integrations/  Verträge und Validierung für IWRS/SAP-Buchung und Datenlogger, OpenAPI
+  integrations/  Verträge und Validierung für IWRS/SAP-Buchung und Datenlogger, simulierter
+                 Logger, OpenAPI
   server/        serverseitiger Telemetrie-Puffer
-  store/         Zustand-Store (Persistenz im localStorage des Browsers)
+  store/         Zustand-Store (Persistenz im localStorage des Browsers), Simulationsuhr
   i18n/          Texte Deutsch/Englisch
   app/           Seiten und API-Routen (Next.js App Router)
   components/    Oberfläche

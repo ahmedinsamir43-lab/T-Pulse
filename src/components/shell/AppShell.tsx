@@ -8,6 +8,7 @@ import type { Role } from "@/engine/types";
 import type { TKey } from "@/i18n";
 import { useT } from "@/i18n/useT";
 import { useApp } from "@/store";
+import { useSimDriver } from "@/store/driver";
 
 import { Header } from "./Header";
 
@@ -36,6 +37,7 @@ function useHydrated(): boolean {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const hydrated = useHydrated();
+  useSimDriver(hydrated);
   const { t, lang } = useT();
   const session = useApp((state) => state.session);
 

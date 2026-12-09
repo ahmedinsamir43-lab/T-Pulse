@@ -16,6 +16,7 @@ export type Permission =
   | "shipment.cancel"
   | "disruption.report"
   | "route.reroute"
+  | "alert.ack"
   | "patient.view"
   | "network.view_all"
   | "audit.view_all"
@@ -30,6 +31,7 @@ const MATRIX: Record<Role, readonly Permission[]> = {
     "shipment.cancel",
     "disruption.report",
     "route.reroute",
+    "alert.ack",
     "network.view_all",
     "audit.view_all",
     "interfaces.test",
@@ -63,7 +65,10 @@ export function visibleStudies(session: Session): Study[] {
 
 function mayAccess(session: Session, shipment: Shipment): boolean {
   if (session.role === "control") return true;
-  if (session.role === "site") return shipment.originOrgId === session.siteOrgId;
+  // Ein Zentrum sieht seine Abgänge und, als Empfänger von Prüfpräparaten, seine Zugänge
+  if (session.role === "site") {
+    return shipment.originOrgId === session.siteOrgId || shipment.destOrgId === session.siteOrgId;
+  }
   return getStudy(shipment.studyId).sponsorId === session.sponsorOrgId;
 }
 

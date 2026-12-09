@@ -54,6 +54,10 @@ export const ACTION_KEY: Record<AuditAction, TKey> = {
   "route.reroute": "action.route.reroute",
   "disruption.report": "action.disruption.report",
   "disruption.clear": "action.disruption.clear",
+  "shipment.pickup": "action.shipment.pickup",
+  "shipment.deliver": "action.shipment.deliver",
+  "alert.raise": "action.alert.raise",
+  "alert.ack": "action.alert.ack",
   "demo.seed": "action.demo.seed",
 };
 
@@ -96,6 +100,7 @@ export const DISRUPTION_KEY: Record<DisruptionKind, TKey> = {
   customs_hold: "disruption.kind.customs_hold",
   flight_delay: "disruption.kind.flight_delay",
   flight_cancelled: "disruption.kind.flight_cancelled",
+  tarmac_heat: "disruption.kind.tarmac_heat",
 };
 
 export const TAG_KEY: Record<ProposalTag, TKey> = {

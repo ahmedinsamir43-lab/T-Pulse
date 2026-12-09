@@ -1,25 +1,29 @@
 "use client";
 
 import {
+  BellRing,
   ClipboardPlus,
   Cpu,
   PackageOpen,
+  Route,
   ShieldAlert,
   ShieldCheck,
-  Snowflake,
-  Thermometer,
 } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useMemo } from "react";
 
+import { AlertList } from "@/components/live/AlertList";
+import { liveTone, whereText } from "@/components/live/where";
 import { NetworkPanel } from "@/components/map/NetworkPanel";
 import { ShipmentTable } from "@/components/shipments/ShipmentTable";
 import { Card } from "@/components/ui/Card";
 import { LOGGER_DEVICES } from "@/data/equipment";
+import { whereabouts } from "@/engine/progress";
 import { can } from "@/engine/rbac";
 import { planOf } from "@/engine/routing";
 import { useT } from "@/i18n/useT";
 import { useApp } from "@/store";
+import { useNow } from "@/store/clock";
 import { useVisibleShipments } from "@/store/selectors";
 
 function Kpi({
@@ -46,14 +50,44 @@ function Kpi({
 }
 
 export default function ControlTowerPage() {
-  const { t } = useT();
+  const { t, lang } = useT();
+  const now = useNow();
   const role = useApp((state) => state.session.role);
   const allShipments = useApp((state) => state.shipments);
   const shipments = useVisibleShipments();
 
   const open = shipments.filter((s) => s.status === "booked" || s.status === "in_transit");
-  const chilled = open.filter((s) => s.maxC >= 0).length;
-  const frozen = open.filter((s) => s.maxC < 0).length;
+  const moving = open.filter((s) => s.status === "in_transit");
+  const frozen = moving.filter((s) => s.maxC < 0).length;
+  const alertRows = useMemo(
+    () =>
+      shipments.flatMap((shipment) =>
+        (shipment.alerts ?? [])
+          .filter((alert) => alert.severity !== "info" && !alert.ackAt)
+          .map((alert) => ({ shipmentId: shipment.id, alert })),
+      ),
+    [shipments],
+  );
+  // Positionen aller Sendungen, die unterwegs sind
+  const live = useMemo(
+    () =>
+      shipments.flatMap((shipment) => {
+        if (shipment.status !== "in_transit") return [];
+        const plan = planOf(shipment);
+        if (!plan) return [];
+        const place = whereabouts(plan, now);
+        return [
+          {
+            id: shipment.id,
+            lat: place.lat,
+            lng: place.lng,
+            tone: liveTone(shipment, plan),
+            label: `${shipment.id} · ${whereText(plan, place, now, t, lang)}`,
+          },
+        ];
+      }),
+    [shipments, now, t, lang],
+  );
   const atRisk = useMemo(
     () =>
       shipments.filter((s) => {
@@ -94,16 +128,10 @@ export default function ControlTowerPage() {
           icon={<PackageOpen className="h-4 w-4" aria-hidden />}
         />
         <Kpi
-          label={t("kpi.chilled")}
-          value={chilled}
-          hint="2 … 8 °C"
-          icon={<Thermometer className="h-4 w-4 text-accent-text" aria-hidden />}
-        />
-        <Kpi
-          label={t("kpi.frozen")}
-          value={frozen}
-          hint={t("kpi.frozenHint")}
-          icon={<Snowflake className="h-4 w-4 text-cold-text" aria-hidden />}
+          label={t("kpi.moving")}
+          value={moving.length}
+          hint={t("kpi.movingHint", { chilled: moving.length - frozen, frozen })}
+          icon={<Route className="h-4 w-4 text-accent-text" aria-hidden />}
         />
         <Kpi
           label={t("kpi.atRisk")}
@@ -115,6 +143,17 @@ export default function ControlTowerPage() {
             ) : (
               <ShieldCheck className="h-4 w-4 text-good-text" aria-hidden />
             )
+          }
+        />
+        <Kpi
+          label={t("kpi.alerts")}
+          value={alertRows.length}
+          hint={t(alertRows.length > 0 ? "kpi.alertsHint" : "kpi.alertsNone")}
+          icon={
+            <BellRing
+              className={`h-4 w-4 ${alertRows.length > 0 ? "text-warn-text" : "text-good-text"}`}
+              aria-hidden
+            />
           }
         />
         {can(role, "network.view_all") ? (
@@ -134,10 +173,21 @@ export default function ControlTowerPage() {
       </div>
 
       <Card title={t("shipments.title")} subtitle={t("shipments.subtitle")} padded={false}>
-        <ShipmentTable shipments={shipments} />
+        <ShipmentTable shipments={shipments} now={now} />
       </Card>
 
-      <NetworkPanel />
+      {alertRows.length > 0 && (
+        <Card title={t("alert.openTitle")} subtitle={t("alert.subtitle")}>
+          <AlertList
+            rows={alertRows}
+            canAck={can(role, "alert.ack")}
+            showShipment
+            empty={t("alert.none")}
+          />
+        </Card>
+      )}
+
+      <NetworkPanel initialView={live.length > 0 ? "world" : "rheinMain"} live={live} />
     </div>
   );
 }

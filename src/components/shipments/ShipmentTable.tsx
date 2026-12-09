@@ -1,15 +1,24 @@
 "use client";
 
-import { ArrowRight, Lock, Snowflake, Thermometer } from "lucide-react";
+import { BellRing, Lock, Snowflake, Thermometer } from "lucide-react";
 import Link from "next/link";
 
+import { whereText } from "@/components/live/where";
 import { Pill } from "@/components/ui/Pill";
 import { getNode, getOrg, orgNode } from "@/data/network";
 import { getStudy } from "@/data/studies";
+import { whereabouts } from "@/engine/progress";
 import { planOf, routeSummary } from "@/engine/routing";
+import { telemetryAt } from "@/engine/telemetry";
 import type { Shipment } from "@/engine/types";
 import { useT } from "@/i18n/useT";
-import { formatDateTime, formatDuration, formatLocal, formatTempRange } from "@/lib/format";
+import {
+  formatDateTime,
+  formatDuration,
+  formatLocal,
+  formatNumber,
+  formatTempRange,
+} from "@/lib/format";
 import { RISK_KEY, RISK_TONE, SOURCE_KEY, STATUS_KEY, STATUS_TONE, tempTone } from "@/lib/labels";
 
 export function laneText(shipment: Shipment): string {
@@ -26,7 +35,7 @@ export function laneText(shipment: Shipment): string {
     .join(" → ");
 }
 
-export function ShipmentTable({ shipments }: { shipments: Shipment[] }) {
+export function ShipmentTable({ shipments, now }: { shipments: Shipment[]; now: number }) {
   const { t, lang } = useT();
   if (shipments.length === 0) {
     return <p className="px-5 py-10 text-center text-sm text-fg-muted">{t("shipments.empty")}</p>;
@@ -35,19 +44,19 @@ export function ShipmentTable({ shipments }: { shipments: Shipment[] }) {
   const cell = "px-4 py-3 align-top text-sm";
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[1180px] border-collapse">
+      <table className="w-full min-w-[1100px] border-collapse">
         <thead>
           <tr className="border-b border-line">
-            <th className={head}>{t("shipments.col.id")}</th>
+            <th className={head}>
+              {t("shipments.col.id")} · {t("shipments.col.status")}
+            </th>
             <th className={head}>{t("shipments.col.study")}</th>
             <th className={head}>{t("shipments.col.lane")}</th>
             <th className={head}>{t("shipments.col.temp")}</th>
             <th className={head}>{t("shipments.col.schedule")}</th>
             <th className={head}>{t("shipments.col.chain")}</th>
-            <th className={head}>{t("shipments.col.logger")}</th>
+            <th className={head}>{t("shipments.col.live")}</th>
             <th className={head}>{t("shipments.col.subject")}</th>
-            <th className={head}>{t("shipments.col.status")}</th>
-            <th className={head} />
           </tr>
         </thead>
         <tbody>
@@ -58,6 +67,15 @@ export function ShipmentTable({ shipments }: { shipments: Shipment[] }) {
             const frozen = shipment.maxC < 0;
             const open = shipment.status === "booked" || shipment.status === "in_transit";
             const plan = planOf(shipment);
+            const active = shipment.status === "in_transit" || shipment.status === "delivered";
+            const telemetry = plan && active ? telemetryAt(shipment, plan, now) : undefined;
+            const last = telemetry?.readings[telemetry.readings.length - 1];
+            const out =
+              last !== undefined &&
+              (last.temperatureC > shipment.maxC || last.temperatureC < shipment.minC);
+            const pending = (shipment.alerts ?? []).filter(
+              (alert) => alert.severity !== "info" && !alert.ackAt,
+            ).length;
             return (
               <tr
                 key={shipment.id}
@@ -70,7 +88,18 @@ export function ShipmentTable({ shipments }: { shipments: Shipment[] }) {
                   >
                     {shipment.id}
                   </Link>
-                  <span className="mt-1 block font-sans text-xs font-normal text-fg-subtle">
+                  <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 font-sans font-normal">
+                    <Pill tone={STATUS_TONE[shipment.status]}>
+                      {t(STATUS_KEY[shipment.status])}
+                    </Pill>
+                    {pending > 0 && (
+                      <span className="flex items-center gap-1 text-xs font-medium text-warn-text">
+                        <BellRing className="h-3 w-3" aria-hidden />
+                        {t("shipments.alerts", { count: pending })}
+                      </span>
+                    )}
+                  </span>
+                  <span className="mt-1.5 block font-sans text-xs font-normal text-fg-subtle">
                     {t(SOURCE_KEY[shipment.source])}
                   </span>
                 </td>
@@ -132,8 +161,33 @@ export function ShipmentTable({ shipments }: { shipments: Shipment[] }) {
                     </span>
                   )}
                 </td>
-                <td className={`${cell} whitespace-nowrap font-mono text-[13px] text-fg-muted`}>
-                  {shipment.loggerDeviceId}
+                <td className={`${cell} min-w-[11rem]`}>
+                  {last ? (
+                    <span
+                      className={`block whitespace-nowrap font-mono text-[13px] font-semibold ${
+                        out ? "text-bad-text" : "text-fg"
+                      }`}
+                    >
+                      {formatNumber(last.temperatureC, lang, 1).replace("-", "−")} °C
+                      {telemetry?.flightMode && (
+                        <span className="ml-1.5 font-sans text-xs font-normal text-fg-subtle">
+                          {t("shipments.lastBeforeFlight")}
+                        </span>
+                      )}
+                    </span>
+                  ) : (
+                    <span className="block text-xs text-fg-subtle">
+                      {t("shipments.noReadings")}
+                    </span>
+                  )}
+                  {plan && shipment.status !== "cancelled" && (
+                    <span className="mt-1 block text-xs text-fg-muted">
+                      {whereText(plan, whereabouts(plan, now), now, t, lang)}
+                    </span>
+                  )}
+                  <span className="mt-1 block whitespace-nowrap font-mono text-[11px] text-fg-subtle">
+                    {shipment.loggerDeviceId}
+                  </span>
                 </td>
                 <td className={cell}>
                   {shipment.subject ? (
@@ -154,18 +208,6 @@ export function ShipmentTable({ shipments }: { shipments: Shipment[] }) {
                   ) : (
                     <span className="text-fg-subtle">–</span>
                   )}
-                </td>
-                <td className={cell}>
-                  <Pill tone={STATUS_TONE[shipment.status]}>{t(STATUS_KEY[shipment.status])}</Pill>
-                </td>
-                <td className={`${cell} text-right`}>
-                  <Link
-                    href={`/sendungen/${shipment.id}`}
-                    aria-label={t("shipments.open", { id: shipment.id })}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-fg-muted hover:bg-surface-3 hover:text-fg"
-                  >
-                    <ArrowRight className="h-4 w-4" aria-hidden />
-                  </Link>
                 </td>
               </tr>
             );

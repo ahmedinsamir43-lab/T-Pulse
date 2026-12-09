@@ -1,11 +1,15 @@
 "use client";
 
-import { ArrowLeft, Ban, CircleCheck, Lock, TriangleAlert } from "lucide-react";
+import { ArrowLeft, Ban, CircleCheck, Lock, MapPin, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useMemo, useState } from "react";
 
 import { AuditTable } from "@/components/audit/AuditTable";
+import { AlertList } from "@/components/live/AlertList";
+import { MilestoneBar } from "@/components/live/MilestoneBar";
+import { TelemetryCard } from "@/components/live/TelemetryCard";
+import { liveTone, remainingText, whereText } from "@/components/live/where";
 import { RouteMap } from "@/components/map/RouteMap";
 import { stepIdLabel, stepTitle } from "@/components/route/describe";
 import { DisruptionPanel } from "@/components/route/DisruptionPanel";
@@ -19,8 +23,10 @@ import { Pill } from "@/components/ui/Pill";
 import { findDevice, getLoggerType, getPackaging } from "@/data/equipment";
 import { getOrg, orgNode } from "@/data/network";
 import { getStudy } from "@/data/studies";
+import { milestones, whereabouts } from "@/engine/progress";
 import { can } from "@/engine/rbac";
 import { activeDisruptions, planOf, proposeOptions } from "@/engine/routing";
+import { telemetryAt } from "@/engine/telemetry";
 import type { PlanIssue, Stage } from "@/engine/types";
 import { useT } from "@/i18n/useT";
 import { formatDateTime, formatDuration, formatTempRange } from "@/lib/format";
@@ -34,6 +40,7 @@ import {
   tempTone,
 } from "@/lib/labels";
 import { useApp } from "@/store";
+import { useNow } from "@/store/clock";
 import { useVisibleAudit, useVisibleShipments } from "@/store/selectors";
 
 export default function ShipmentPage() {
@@ -48,8 +55,23 @@ export default function ShipmentPage() {
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState("");
   const [focus, setFocus] = useState<Stage | "all">("all");
+  const now = useNow();
+  // Vorschläge hängen von der Zeit ab; alle fünf Minuten genügt
+  const coarseNow = Math.floor(now / 300_000) * 300_000;
   const plan = useMemo(() => (shipment ? planOf(shipment) : undefined), [shipment]);
-  const proposals = useMemo(() => (shipment ? proposeOptions(shipment) : []), [shipment]);
+  const proposals = useMemo(
+    () => (shipment ? proposeOptions(shipment, coarseNow) : []),
+    [shipment, coarseNow],
+  );
+  const telemetry = useMemo(
+    () => (shipment && plan ? telemetryAt(shipment, plan, now) : undefined),
+    [shipment, plan, now],
+  );
+  const place = useMemo(() => (plan ? whereabouts(plan, now) : undefined), [plan, now]);
+  const marks = useMemo(
+    () => (shipment && plan ? milestones(shipment, plan, now) : []),
+    [shipment, plan, now],
+  );
   const legs = useMemo(
     () => (plan?.steps ?? []).map((step) => ({ step, label: stepTitle(step, t) })),
     [plan, t],
@@ -87,6 +109,19 @@ export default function ShipmentPage() {
   const reasonValid = reason.trim().length >= 10;
   const open = shipment.status === "booked" || shipment.status === "in_transit";
   const disrupted = activeDisruptions(shipment).length > 0;
+  const alerts = shipment.alerts ?? [];
+  const where = plan && place ? whereText(plan, place, now, t, lang) : undefined;
+  const remaining = plan && place ? remainingText(plan, place, now, t, lang) : undefined;
+  const position =
+    plan && place && shipment.status !== "cancelled"
+      ? {
+          id: shipment.id,
+          lat: place.lat,
+          lng: place.lng,
+          tone: open ? liveTone(shipment, plan) : ("ok" as const),
+          label: `${shipment.id} · ${where ?? ""}`,
+        }
+      : undefined;
 
   const issueText = (issue: PlanIssue): string => {
     switch (issue.type) {
@@ -200,6 +235,63 @@ export default function ShipmentPage() {
 
       {plan ? (
         <>
+          {shipment.status !== "cancelled" && (
+            <Card
+              title={t("live.title")}
+              subtitle={
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <MapPin className="h-3.5 w-3.5 text-accent-text" aria-hidden />
+                  <span className="font-medium text-fg">{where}</span>
+                  {remaining && <span>· {remaining}</span>}
+                </span>
+              }
+              padded={false}
+            >
+              <MilestoneBar milestones={marks} />
+            </Card>
+          )}
+
+          {open && plan.risk !== "ok" && (
+            <Card title={t("proposal.title")} subtitle={t("proposal.subtitle")}>
+              <ProposalList
+                shipment={shipment}
+                proposals={proposals}
+                canDecide={can(role, "route.reroute")}
+              />
+            </Card>
+          )}
+
+          {telemetry && shipment.status !== "cancelled" && (
+            <div className="grid gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+              <TelemetryCard
+                shipment={shipment}
+                plan={plan}
+                telemetry={telemetry}
+                now={now}
+                predicting={alerts.some(
+                  (alert) => alert.type === "predictive_temp" && alert.endedAt === undefined,
+                )}
+              />
+              <div className="flex flex-col gap-6">
+                <Card title={t("alert.title")} subtitle={t("alert.subtitle")}>
+                  <AlertList
+                    rows={alerts.map((alert) => ({ shipmentId: shipment.id, alert }))}
+                    canAck={can(role, "alert.ack")}
+                    empty={t("alert.none")}
+                  />
+                </Card>
+                <Card title={t("disruption.title")} subtitle={t("disruption.subtitle")}>
+                  <DisruptionPanel
+                    shipment={shipment}
+                    plan={plan}
+                    now={now}
+                    canReport={can(role, "disruption.report")}
+                  />
+                </Card>
+              </div>
+            </div>
+          )}
+
           <div className="grid gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <Card
               title={t("route.title")}
@@ -213,7 +305,7 @@ export default function ShipmentPage() {
             >
               <dl className="grid gap-x-6 gap-y-3 border-b border-line px-5 py-4 sm:grid-cols-3">
                 <ReadOnly
-                  label={t("route.eta")}
+                  label={t(shipment.status === "delivered" ? "route.deliveredAt" : "route.eta")}
                   mono
                   value={
                     plan.eta ? formatDateTime(plan.eta, lang, destination?.tz) : t("route.etaOpen")
@@ -232,31 +324,12 @@ export default function ShipmentPage() {
                   />
                 )}
               </dl>
-              <RouteTimeline shipment={shipment} plan={plan} />
+              <RouteTimeline shipment={shipment} plan={plan} now={now} />
             </Card>
-            <div className="flex flex-col gap-6">
-              <Card title={t("hold.title")} subtitle={t("hold.subtitle")}>
-                <HoldBudget shipment={shipment} plan={plan} />
-              </Card>
-              <Card title={t("disruption.title")} subtitle={t("disruption.subtitle")}>
-                <DisruptionPanel
-                  shipment={shipment}
-                  plan={plan}
-                  canReport={can(role, "disruption.report")}
-                />
-              </Card>
-            </div>
+            <Card title={t("hold.title")} subtitle={t("hold.subtitle")}>
+              <HoldBudget shipment={shipment} plan={plan} />
+            </Card>
           </div>
-
-          {open && plan.risk !== "ok" && (
-            <Card title={t("proposal.title")} subtitle={t("proposal.subtitle")}>
-              <ProposalList
-                shipment={shipment}
-                proposals={proposals}
-                canDecide={can(role, "route.reroute")}
-              />
-            </Card>
-          )}
 
           <Card
             title={t("route.mapTitle")}
@@ -292,6 +365,7 @@ export default function ShipmentPage() {
               focus={focus}
               reicingAt={plan.itinerary.reicingAt}
               hqLabel={t("map.hqLabel")}
+              position={position}
               className="h-[24rem] rounded-b-2xl"
             />
           </Card>

@@ -22,6 +22,20 @@ export const FLIGHT_SERVICES: FlightService[] = [
   { id: "tpx633", flightNo: "TPX 633", fromIata: "FRA", toIata: "DXB", depLocal: "15:20", durationMin: 380 },
   { id: "tpx741", flightNo: "TPX 741", fromIata: "DXB", toIata: "SIN", depLocal: "03:15", durationMin: 445 },
   { id: "tpx743", flightNo: "TPX 743", fromIata: "DXB", toIata: "SIN", depLocal: "10:05", durationMin: 445 },
+  { id: "tpx641", flightNo: "TPX 641", fromIata: "FRA", toIata: "NRT", depLocal: "11:20", durationMin: 780 },
+  { id: "tpx745", flightNo: "TPX 745", fromIata: "DXB", toIata: "NRT", depLocal: "03:40", durationMin: 570 },
+  // Südamerika → Nordamerika, direkt und über Bogotá
+  { id: "tpx811", flightNo: "TPX 811", fromIata: "GRU", toIata: "MIA", depLocal: "23:55", durationMin: 510 },
+  { id: "tpx813", flightNo: "TPX 813", fromIata: "GRU", toIata: "MIA", depLocal: "10:20", durationMin: 510 },
+  { id: "tpx821", flightNo: "TPX 821", fromIata: "GRU", toIata: "BOG", depLocal: "06:40", durationMin: 375 },
+  { id: "tpx823", flightNo: "TPX 823", fromIata: "BOG", toIata: "MIA", depLocal: "15:30", durationMin: 225 },
+  // Afrika → Asien, direkt und über Dubai
+  { id: "tpx911", flightNo: "TPX 911", fromIata: "JNB", toIata: "DXB", depLocal: "14:10", durationMin: 485 },
+  { id: "tpx913", flightNo: "TPX 913", fromIata: "JNB", toIata: "DXB", depLocal: "20:10", durationMin: 485 },
+  { id: "tpx915", flightNo: "TPX 915", fromIata: "JNB", toIata: "SIN", depLocal: "13:45", durationMin: 625 },
+  // Asien → Australien
+  { id: "tpx751", flightNo: "TPX 751", fromIata: "SIN", toIata: "SYD", depLocal: "13:10", durationMin: 470 },
+  { id: "tpx753", flightNo: "TPX 753", fromIata: "SIN", toIata: "SYD", depLocal: "20:15", durationMin: 470 },
 ];
 
 /** Frachtstandort je Flughafen für Umladungen */
@@ -32,6 +46,12 @@ const HUB_NODE: Record<string, string> = {
   JFK: "jfk",
   DXB: "dxb",
   SIN: "sin",
+  NRT: "nrt",
+  GRU: "gru",
+  BOG: "bog",
+  MIA: "mia",
+  JNB: "jnb",
+  SYD: "syd",
 };
 
 const index = new Map(FLIGHT_SERVICES.map((service) => [service.id, service]));

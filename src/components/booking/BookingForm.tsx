@@ -17,8 +17,14 @@ import { can, visibleStudies } from "@/engine/rbac";
 import type { Shipment, Study } from "@/engine/types";
 import type { TKey } from "@/i18n";
 import { useT } from "@/i18n/useT";
-import type { ApiProblem, BookingAck, InboundBookingOrder } from "@/integrations/booking";
+import {
+  DEMO_CLOCK_HEADER,
+  type ApiProblem,
+  type BookingAck,
+  type InboundBookingOrder,
+} from "@/integrations/booking";
 import { formatTempRange, fromLocalInput, toLocalInput } from "@/lib/format";
+import { simDate } from "@/store/clock";
 import { useApp, type BookResult } from "@/store";
 
 const ERROR_KEY: Record<BookingError | "forbidden", TKey> = {
@@ -169,7 +175,7 @@ function BookingDetails({ study, originOrgId }: { study: Study; originOrgId: str
   const showNames = can(session.role, "patient.view");
 
   // Vorbelegung zum Zeitpunkt des Öffnens (einmalig je Studie und Versender, siehe key)
-  const [readyAt, setReadyAt] = useState(() => toLocalInput(defaultReadyAt(new Date())));
+  const [readyAt, setReadyAt] = useState(() => toLocalInput(defaultReadyAt(simDate())));
   const [kits, setKits] = useState(() => suggestKitNumber(study, useApp.getState().shipments));
   const [subjectId, setSubjectId] = useState(() => {
     const count = useApp.getState().shipments.filter((s) => s.studyId === study.id).length;
@@ -228,14 +234,14 @@ function BookingDetails({ study, originOrgId }: { study: Study; originOrgId: str
   const autoBook = async () => {
     setBusy(true);
     setResult(null);
-    const iso = fromLocalInput(readyAt) ?? defaultReadyAt(new Date());
+    const iso = fromLocalInput(readyAt) ?? defaultReadyAt(simDate());
     const serial = shipments.length + 1;
     const order: InboundBookingOrder = {
       sourceSystem: study.bookingSystem,
       externalOrderId:
         study.bookingSystem === "SAP"
           ? String(80014522 + serial)
-          : `IWRS-${new Date().getFullYear()}-${118204 + serial}`,
+          : `IWRS-${simDate().getFullYear()}-${118204 + serial}`,
       protocol: study.protocol,
       originCode: getOrg(originOrgId).externalCode ?? "",
       subjectId: study.subjectBased ? subjectId || undefined : undefined,
@@ -246,7 +252,11 @@ function BookingDetails({ study, originOrgId }: { study: Study; originOrgId: str
     try {
       const response = await fetch("/api/v1/bookings", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        // Die Demo rechnet in Simulationszeit; der Server prüft „abholbereit ab“ gegen sie
+        headers: {
+          "Content-Type": "application/json",
+          [DEMO_CLOCK_HEADER]: simDate().toISOString(),
+        },
         body: JSON.stringify(order),
       });
       const body = (await response.json()) as BookingAck | ApiProblem;

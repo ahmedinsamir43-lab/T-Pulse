@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 
 import type { TKey } from "@/i18n";
 import { useT } from "@/i18n/useT";
+import { SimBar } from "@/components/sim/SimBar";
 import { useApp } from "@/store";
 
 import { Logo } from "./Logo";
@@ -90,6 +91,7 @@ export function Header() {
           );
         })}
       </nav>
+      <SimBar />
     </header>
   );
 }

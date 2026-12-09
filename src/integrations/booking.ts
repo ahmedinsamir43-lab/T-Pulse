@@ -58,6 +58,21 @@ export interface ApiProblem {
 
 const isString = (value: unknown): value is string => typeof value === "string";
 
+/**
+ * Die Demo rechnet in Simulationszeit. Mit diesem Kopf nennt die Oberfläche dem Server ihre
+ * Uhr, damit „abholbereit ab“ gegen dieselbe Zeit geprüft wird. Abschaltbar über
+ * TPULSE_DEMO_CLOCK=off; im Produktivbetrieb gilt allein die Serverzeit.
+ */
+export const DEMO_CLOCK_HEADER = "x-tpulse-demo-clock";
+
+/** Bezugszeit einer Anfrage: Demo-Uhr aus dem Kopf, sonst Serverzeit. */
+export function requestClock(headers: Headers, demoClock = process.env.TPULSE_DEMO_CLOCK): Date {
+  if (demoClock === "off") return new Date();
+  const value = headers.get(DEMO_CLOCK_HEADER);
+  const at = value ? new Date(value) : undefined;
+  return at && !Number.isNaN(at.getTime()) ? at : new Date();
+}
+
 /** Gleiche Auftragsnummer ergibt dieselbe Referenz (idempotente Wiederholung). */
 export function bookingRef(sourceSystem: string, externalOrderId: string): string {
   return `BK-${sha256Hex(`${sourceSystem}|${externalOrderId}`).slice(0, 10).toUpperCase()}`;

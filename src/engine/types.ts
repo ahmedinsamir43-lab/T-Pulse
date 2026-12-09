@@ -167,9 +167,14 @@ export interface Shipment {
   references: { iwrsOrderId?: string; sapDeliveryNo?: string; bookingRef?: string };
   remarks?: string;
   cancelReason?: string;
+  /** Ist-Zeiten aus dem Simulationsverlauf */
+  pickedUpAt?: Iso;
+  deliveredAt?: Iso;
   /** Planungsstand der Transportkette */
   route?: RouteState;
   disruptions?: Disruption[];
+  /** Warnungen in der Reihenfolge ihres Auftretens; Quittierungen bleiben erhalten */
+  alerts?: Alert[];
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -206,6 +211,8 @@ export interface Itinerary {
   destAirportId: string;
   /** Flughäfen, an denen das Kühlmittel erneuert wird */
   reicingAt: string[];
+  /** Frühester Beginn je Station, wenn das Re-Icing erst unterwegs angeordnet wurde */
+  reicingFrom?: Record<string, Iso>;
 }
 
 /** Gespeicherter Planungsstand; der Zeitplan wird daraus und aus den Störungen berechnet. */
@@ -281,7 +288,8 @@ export interface RoutePlan {
   issues: PlanIssue[];
 }
 
-export type DisruptionKind = "traffic" | "customs_hold" | "flight_delay" | "flight_cancelled";
+export type DisruptionKind =
+  "traffic" | "customs_hold" | "flight_delay" | "flight_cancelled" | "tarmac_heat";
 
 export interface Disruption {
   id: string;
@@ -292,6 +300,9 @@ export interface Disruption {
   reportedAt: Iso;
   /** Aufgehobene Störungen bleiben zur Nachvollziehbarkeit erhalten */
   clearedAt?: Iso;
+  /** Nur tarmac_heat: Dauer der Exposition ab reportedAt und Umgebungstemperatur */
+  durationMin?: number;
+  ambientC?: number;
 }
 
 export type ProposalTag =
@@ -329,15 +340,24 @@ export type AlertType =
   | "shock"
   | "battery";
 
+export type AlertSeverity = "info" | "warning" | "critical";
+
+/**
+ * Warnung zu einer Sendung. Messwertbezogene Warnungen entstehen aus den übertragenen
+ * Messungen, Prozesswarnungen aus dem Zeitplan. `data` trägt die Werte für den Meldungstext.
+ */
 export interface Alert {
   id: string;
-  shipmentId: string;
-  at: Iso;
   type: AlertType;
-  severity: "info" | "warning" | "critical";
-  message: L10n;
-  forecast?: { limitC: number; slopeCPerH: number; breachAt: Iso; eta: Iso };
-  ackBy?: Role;
+  severity: AlertSeverity;
+  /** Zeitpunkt, zu dem die Warnung in der Leitstelle vorlag */
+  at: Iso;
+  /** Ende des Ereignisses; offen, solange es andauert */
+  endedAt?: Iso;
+  data: Record<string, string | number | null>;
+  ackAt?: Iso;
+  ackBy?: string;
+  ackNote?: string;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -363,6 +383,10 @@ export type AuditAction =
   | "route.reroute"
   | "disruption.report"
   | "disruption.clear"
+  | "shipment.pickup"
+  | "shipment.deliver"
+  | "alert.raise"
+  | "alert.ack"
   | "demo.seed";
 
 export type AuditDetails = Record<string, string | number | boolean | null>;

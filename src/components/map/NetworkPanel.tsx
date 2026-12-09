@@ -9,10 +9,20 @@ import { getNode, HQ_NODE_ID } from "@/data/network";
 import { useT } from "@/i18n/useT";
 import { formatNumber } from "@/lib/format";
 
+import type { LivePoint } from "./leaflet";
 import { NetworkMap, ROUTE_STYLE, type MapView } from "./NetworkMap";
 
-/** Karte mit TSafe-Zentrale und den Straßenrouten zum Frankfurter Flughafen. */
-export function NetworkPanel({ initialView = "rheinMain" }: { initialView?: MapView }) {
+/**
+ * Karte mit TSafe-Zentrale und den Straßenrouten zum Frankfurter Flughafen; in der Weltansicht
+ * zusätzlich die Relationen und die aktuellen Positionen der Sendungen.
+ */
+export function NetworkPanel({
+  initialView = "rheinMain",
+  live,
+}: {
+  initialView?: MapView;
+  live?: LivePoint[];
+}) {
   const { t, lang } = useT();
   const [view, setView] = useState<MapView>(initialView);
   const [activeRouteId, setActiveRouteId] = useState<string | undefined>(undefined);
@@ -51,6 +61,7 @@ export function NetworkPanel({ initialView = "rheinMain" }: { initialView?: MapV
           view={view}
           activeRouteId={activeRouteId}
           hqLabel={t("map.hqLabel")}
+          live={live}
           className="h-[26rem] rounded-bl-2xl max-lg:rounded-none lg:h-full lg:min-h-[28rem]"
         />
         <div className="border-t border-line p-4 lg:border-l lg:border-t-0">

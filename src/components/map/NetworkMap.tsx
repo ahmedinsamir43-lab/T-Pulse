@@ -10,7 +10,18 @@ import { getNode, NODES, orgNode } from "@/data/network";
 import { STUDIES } from "@/data/studies";
 import { greatCircle } from "@/engine/geo";
 
-import { ATTRIBUTION, escapeHtml, type Leaflet, nodeIcon, nodeTooltip, TILE_URL } from "./leaflet";
+import {
+  ATTRIBUTION,
+  escapeHtml,
+  type Leaflet,
+  liveIcon,
+  type LivePoint,
+  nodeIcon,
+  nodeTooltip,
+  TILE_URL,
+} from "./leaflet";
+
+const NO_LIVE: LivePoint[] = [];
 
 export type MapView = "rheinMain" | "world";
 
@@ -33,16 +44,20 @@ export function NetworkMap({
   view,
   activeRouteId,
   hqLabel,
+  live = NO_LIVE,
   className = "",
 }: {
   view: MapView;
   activeRouteId?: string;
   hqLabel: string;
+  /** Aktuelle Positionen der Sendungen */
+  live?: LivePoint[];
   className?: string;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<LeafletMap | null>(null);
   const layerRef = useRef<LayerGroup | null>(null);
+  const liveRef = useRef<LayerGroup | null>(null);
   const leafletRef = useRef<Leaflet | null>(null);
   const [ready, setReady] = useState(false);
 
@@ -60,6 +75,7 @@ export function NetworkMap({
       });
       L.tileLayer(TILE_URL, { attribution: ATTRIBUTION, maxZoom: 18 }).addTo(map);
       layerRef.current = L.layerGroup().addTo(map);
+      liveRef.current = L.layerGroup().addTo(map);
       mapRef.current = map;
       setReady(true);
     });
@@ -68,6 +84,7 @@ export function NetworkMap({
       mapRef.current?.remove();
       mapRef.current = null;
       layerRef.current = null;
+      liveRef.current = null;
     };
   }, []);
 
@@ -162,6 +179,22 @@ export function NetworkMap({
         .addTo(layer);
     }
   }, [ready, view, activeRouteId, hqLabel]);
+
+  useEffect(() => {
+    const L = leafletRef.current;
+    const layer = liveRef.current;
+    if (!ready || !L || !layer) return;
+    layer.clearLayers();
+    for (const point of live) {
+      L.marker([point.lat, point.lng], {
+        icon: liveIcon(L, point.tone),
+        zIndexOffset: 2000,
+        keyboard: false,
+      })
+        .bindTooltip(escapeHtml(point.label), { direction: "top", offset: [0, -10] })
+        .addTo(layer);
+    }
+  }, [ready, live]);
 
   return <div ref={container} className={`tp-map z-0 ${className}`} role="application" />;
 }

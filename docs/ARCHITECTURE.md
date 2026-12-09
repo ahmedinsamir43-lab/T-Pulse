@@ -24,6 +24,11 @@ die Rechtematrix und die Projektion `projectShipment`. Der Klarname eines Patien
 Rollen außer dem buchenden Studienzentrum aus dem Datensatz entfernt, bevor er die Oberfläche
 erreicht. Auch die Leitstelle arbeitet nur mit dem Pseudonym (Subject-ID).
 
+Ein Studienzentrum sieht die Sendungen, die es versendet, und die, die es empfängt
+(Prüfpräparate); ein Sponsor die Sendungen seiner Studien. Beide verfolgen Position,
+Meilensteine, Telemetrie und Warnungen live, melden aber keine Störungen, planen nicht um und
+quittieren keine Warnungen.
+
 Grenze der Demo: Der Rollenumschalter ersetzt keine Anmeldung. Alle Daten liegen im selben
 Browser-Speicher; die Projektion zeigt das Zielverhalten, ist aber keine Zugriffskontrolle gegen
 einen Nutzer mit Zugriff auf die Entwicklerwerkzeuge. Für den Produktivbetrieb gehören
@@ -66,7 +71,9 @@ PT100-Fühler, USB-PDF-Logger) und keine Produkte eines bestimmten Herstellers. 
 eines realen Herstellers ist ein Adapter nötig, der dessen Format auf `TelemetryMessage` abbildet.
 
 Im Flug senden Mobilfunk-Logger nicht (Flugmodus); die Messung läuft weiter und wird nach der
-Landung nachgeliefert. Dieses Verhalten wird die Simulation in M3 abbilden.
+Landung nachgeliefert. Die Simulation bildet das ab (siehe „Simulation, Telemetrie und
+Warnungen“). `SimulatedLoggerProvider` stellt die simulierten Messungen über dieselbe
+Schnittstelle `LoggerProvider` bereit wie ein realer Anbieter.
 
 Grenze der Demo: Der Telemetrie-Puffer liegt im Arbeitsspeicher einer Serverinstanz. Er geht beim
 Neustart verloren und wird zwischen mehreren Cloud-Run-Instanzen nicht geteilt.
@@ -129,11 +136,69 @@ erneut und prüft die gewählte Option.
   je Airline und Embargos sind nicht abgebildet.
 - Re-Icing an Abflughafen und Hub läuft vor der Abfertigung und verlängert die Bodenzeit; am
   Zielflughafen läuft es unter Zollaufsicht parallel zur Importabfertigung.
-- Die Haltezeit wird als feste Dauer gerechnet. Der Einfluss der Umgebungstemperatur (Vorfeld,
-  Sommerprofil) folgt mit dem thermischen Modell in M3.
-- Ohne Simulationsuhr gilt eine gemeldete Störung als bekannt, sobald sie gemeldet ist. Bei einem
-  gestrichenen oder verspäteten ersten Flug darf die Abholung deshalb verschoben werden.
+- Die Haltezeit im Plan wird als feste Dauer gerechnet. Den Einfluss der Umgebungstemperatur
+  bildet das Wärmemodell der Telemetrie ab; beide Sichten können auseinanderliegen (eine Kette
+  kann im Plan knapp sein und thermisch halten, und umgekehrt).
+- Umplanung ist zeitabhängig: Abholung und Straßenroute lassen sich nur vor der Abholung ändern,
+  abgeflogene Flüge und Flüge mit weniger als 60 Minuten Vorlauf gelten als fest, ein begonnenes
+  Re-Icing bleibt. Ein neu angeordnetes Re-Icing beginnt frühestens zur Zeit der Entscheidung.
 - Warenannahme täglich im selben Fenster; Wochenenden und Feiertage sind nicht abgebildet.
+
+## Simulation, Telemetrie und Warnungen
+
+**Uhr.** Die Simulationsuhr (`store/clock.ts`, `store/driver.ts`) ist die Systemzeit der Demo. Sie
+beginnt um 02:00 Uhr Berliner Zeit am Tag des ersten Aufrufs, läuft nur vorwärts und wird als
+Prüfpunkt gespeichert. Bei 1× vergeht je Sekunde eine simulierte Minute. Alle Zeitstempel,
+auch die des Audit Trails, sind Simulationszeit. Das ist für eine Demo richtig und für ein
+Produktivsystem falsch: dort gehört die Zeit einer vertrauenswürdigen Serveruhr.
+
+**Fortschreiben.** `engine/simulation.ts` bringt die Sendungen als reine Funktion auf den Stand
+der Uhr: Abholung und Zustellung als Statuswechsel, dazu neu erkannte Warnungen. Der Store
+schreibt aus den Ereignissen den Audit Trail, in zeitlicher Reihenfolge und mit der Zeit des
+Ereignisses.
+
+**Telemetrie.** Messwerte werden nicht gespeichert, sondern aus Sendung, Plan und Störungen
+berechnet (`engine/telemetry.ts`): deterministisch (Streuung aus der Geräte-ID) und kausal
+(spätere Ereignisse ändern keine früheren Werte). Das Wärmemodell ist bewusst einfach:
+
+- Die Box hat eine Kühlmittelreserve, die mit der Wärmelast sinkt. Bezugspunkt ist die
+  qualifizierte Haltezeit bei 23 °C Umgebung; wärmere Umgebung verbraucht die Reserve schneller.
+- Solange Reserve vorhanden ist, liegt die Produkttemperatur nahe der Solltemperatur (Mitte des
+  Bereichs, bei Trockeneis −78,5 °C) mit einem kleinen Anteil der Umgebung. Unter 15 % Reserve
+  nähert sie sich mit einer Zeitkonstante von 20 Minuten der Umgebung an.
+- Umgebung: Fahrzeug 19 °C, Lager 21 °C, Frachtraum 17 °C, Zollverschluss ohne Temperaturführung
+  26 °C, Vorfeld in der Sonne 45 °C.
+- Re-Icing ist ein Tausch im Kühlraum zu Beginn des Aufenthalts: die Reserve ist danach voll, der
+  Lichtsensor schlägt an, Wärme dringt nicht ein. Eine Zollbeschau öffnet die Box ungeplant.
+
+Nicht abgebildet: Tagesgang und Klima des Standorts, Masse und Beladung, Sommer- und Winterprofil
+der Qualifizierung. Die Kurven zeigen das Zusammenspiel der Funktionen, keine Vorhersage für
+eine reale Verpackung.
+
+**Übertragung.** Echtzeit-Logger senden im Sendeintervall, im Flug gar nicht und nach der Landung
+mit zehn Minuten Verzögerung alles Gepufferte; bei der Zustellung wird der Speicher ausgelesen.
+Jede Messung trägt die Zeit, zu der sie in der Leitstelle vorlag. Warnungen entstehen nur aus
+empfangenen Messungen, im Flug also erst nach der Landung.
+
+**Warnungen** (`engine/alerts.ts`):
+
+| Typ                 | Schwere            | Auslöser                                                                 |
+| ------------------- | ------------------ | ------------------------------------------------------------------------ |
+| Temperaturtrend     | Warnung            | lineare Regression über 45 min; Grenze in ≤ 3 h und vor Zustellung + 2 h |
+| Temperaturexkursion | kritisch           | Messwert außerhalb des Bereichs                                          |
+| Haltezeit           | Warnung / kritisch | Reserve im Plan unter dem Sicherheitspuffer / überschritten              |
+| Anschluss verpasst  | kritisch           | Flug gestrichen oder nicht mehr erreichbar                               |
+| Box geöffnet        | Hinweis / Warnung  | Licht über 50 lx: geplant beim Re-Icing / sonst                          |
+| Schock              | Warnung            | Stoß ab 6 g                                                              |
+| Batterie            | Warnung            | unter 20 %                                                               |
+
+Der Temperaturtrend zählt nur, wenn er sich von der Solltemperatur entfernt, mindestens
+0,3 °C/h beträgt und zweimal in Folge erkannt wird; rund um eine Boxöffnung wird er 25 Minuten
+lang nicht bewertet. Warnungen ab „Warnung“ quittiert die Leitstelle mit einer Bewertung.
+
+**Demo-Uhr der Buchungsschnittstelle.** Die Buchungsmaske sendet die Simulationszeit im Header
+`X-TPulse-Demo-Clock`; `POST /api/v1/bookings` prüft „abholbereit ab“ gegen diese Zeit. Mit
+`TPULSE_DEMO_CLOCK=off` wird der Header ignoriert.
 
 ## Herkunft übernommener Logik
 
@@ -148,14 +213,13 @@ kein Code von dort importiert oder zur Laufzeit aufgerufen.
 | `app/globals.css`  | Design-Tokens über CSS-Variablen           |
 | `components/map/*` | Leaflet-Einbindung mit dynamischem Import  |
 
-## Ausblick auf M3 und M4 (geplante Modellannahmen)
+## Ausblick auf M4
 
-- Simulationsuhr mit Wiedergabe (1× = eine simulierte Minute je Sekunde) und Meilenstein-Zeitstrahl.
-- Vereinfachtes thermisches Modell (Newtonsche Abkühlung plus Kühlmittelreserve), reproduzierbar
-  über einen festen Startwert; Telemetrie über den vorhandenen Logger-Vertrag.
-- Prädiktive Warnung aus dem Temperaturtrend gegen die erwartete Ankunft.
-- Umroutung und Re-Icing bleiben **Vorschläge** der Engine, die die Leitstelle mit Begründung
-  bestätigt. Eine vollautomatische Flugumbuchung wird bewusst nicht simuliert, weil sie in der
-  Praxis an Kapazitätsbestätigung, Frachtbrief (AWB), Zollvoranmeldung und Gefahrgutannahme
-  (Trockeneis, UN 1845) gebunden ist.
-- GDP-Bericht als Druckansicht, Deployment-Skript für Cloud Run.
+- GDP Temperature Excursion & Delivery Report als Druckansicht (PDF über den Browser).
+- Freigabe- oder Quarantäne-Entscheidung nach der Zustellung.
+- Deployment-Skript für Cloud Run.
+
+Umroutung und Re-Icing bleiben **Vorschläge** der Engine, die die Leitstelle mit Begründung
+bestätigt. Eine vollautomatische Flugumbuchung wird bewusst nicht simuliert, weil sie in der
+Praxis an Kapazitätsbestätigung, Frachtbrief (AWB), Zollvoranmeldung und Gefahrgutannahme
+(Trockeneis, UN 1845) gebunden ist.
