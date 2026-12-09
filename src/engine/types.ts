@@ -179,6 +179,19 @@ export interface Shipment {
   alerts?: Alert[];
   /** Bei der Buchung bestätigter Preis und spätere Mehr- oder Minderkosten */
   price?: BookedPrice;
+  /** Entscheidungen nach der Zustellung, älteste zuerst */
+  dispositions?: Disposition[];
+}
+
+export type DispositionDecision = "released" | "quarantined";
+
+/** Freigabe oder Quarantäne nach der Zustellung, mit Begründung der entscheidenden Stelle. */
+export interface Disposition {
+  decision: DispositionDecision;
+  at: Iso;
+  by: string;
+  role: Role;
+  reason: string;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -468,6 +481,9 @@ export type AuditAction =
   | "shipment.deliver"
   | "alert.raise"
   | "alert.ack"
+  | "shipment.release"
+  | "shipment.quarantine"
+  | "report.export"
   | "demo.seed";
 
 export type AuditDetails = Record<string, string | number | boolean | null>;

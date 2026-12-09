@@ -251,11 +251,58 @@ kein Code von dort importiert oder zur Laufzeit aufgerufen.
 | `app/globals.css`  | Design-Tokens über CSS-Variablen           |
 | `components/map/*` | Leaflet-Einbindung mit dynamischem Import  |
 
-## Ausblick auf M4
+## GDP-Bericht, Freigabe und Quarantäne
 
-- GDP Temperature Excursion & Delivery Report als Druckansicht (PDF über den Browser).
-- Freigabe- oder Quarantäne-Entscheidung nach der Zustellung.
-- Deployment-Skript für Cloud Run.
+`src/engine/report.ts` baut den Bericht als reine Funktion aus Sendung, Plan und Messreihe
+(`buildGdpReport`). Dieselbe Funktion liefert Zwischenbericht (unterwegs) und Abschlussbericht
+(nach der Zustellung).
+
+- **Exkursion**: zusammenhängende Folge von Messwerten außerhalb des Sollbereichs, mit Beginn,
+  Ende, Dauer, Extremwert und Richtung (`findExcursions`). Die Dauer zählt bis zur ersten Messung,
+  die wieder im Bereich liegt; bei einem Messintervall von fünf Minuten ist sie auf diese Rasterung
+  genau.
+- **Mittlere kinetische Temperatur** (`meanKineticTemperature`): Haynes-Formel mit ΔH/R = 10 000 K
+  (Aktivierungsenergie rund 83 kJ/mol, der in der Praxis übliche Standardwert).
+- **Bewertung**: `compliant` (keine Exkursion, keine Warnung), `deviation` (keine Exkursion, aber
+  Warnungen wie Schock, Boxöffnung oder überschrittene Haltezeit), `excursion` (mindestens ein
+  Messwert außerhalb des Bereichs), `pending` (noch nicht zugestellt).
+- **Empfehlung**: Quarantäne bei einer Exkursion; Prüfung, solange Warnungen unquittiert sind;
+  sonst Freigabe. Die Empfehlung bindet niemanden.
+- **Prüfsumme**: SHA-256 über die kanonische Darstellung des Berichtsinhalts. Die ersten sechs
+  Zeichen stehen in der Berichtsnummer, die volle Prüfsumme im Fuß und im Audit-Eintrag der
+  Entscheidung. Zwei Ausdrucke desselben Stands haben dieselbe Prüfsumme.
+
+Entscheidungsregeln (`dispositionOptions`, Rechte `disposition.release` und
+`disposition.quarantine`):
+
+| Rolle          | zugestellt             | gesperrt  | freigegeben |
+| -------------- | ---------------------- | --------- | ----------- |
+| Sponsor (QA)   | freigeben oder sperren | freigeben | –           |
+| Leitstelle     | sperren                | –         | –           |
+| Studienzentrum | –                      | –         | –           |
+
+Die Freigabe ist abschließend. Jede Entscheidung verlangt eine Begründung von mindestens zehn
+Zeichen und erzeugt einen Audit-Eintrag mit Bewertung, Empfehlung, Messwert-Extremen, Zahl der
+Exkursionen und unquittierten Warnungen, Prüfsumme des Berichts und dem Merkmal
+`againstRecommendation`, wenn gegen die Empfehlung freigegeben wurde. Diese Rollenverteilung ist
+eine Annahme der Demo: In der Praxis legt die Qualitätsvereinbarung zwischen Sponsor und
+Logistiker fest, wer freigibt (häufig die sachkundige Person, QP, des Sponsors).
+
+Die Berichtsseite ist immer hell und für A4 gesetzt (`@page`, `.report-paper` in
+`app/globals.css`); gedruckt wird über den Browser. Ein serverseitig erzeugtes, signiertes PDF gibt
+es nicht. Grenzen: keine elektronische Signatur, keine Benutzeranmeldung, Messwerte aus dem
+Wärmemodell, keine Stabilitätsdaten des Produkts (die Bewertung einer Exkursion gegen
+Stabilitätsbudgets bleibt Sache der Qualitätssicherung).
+
+## Betrieb auf Cloud Run
+
+`scripts/deploy-cloud-run.sh` ruft `gcloud run deploy --source .` auf; Cloud Build baut das Image
+aus dem Dockerfile (Next.js `output: "standalone"`, Nutzer `node`, Port 8080). Der Dienst ist auf
+eine Instanz begrenzt, weil `server/` die Logger-Nachrichten im Arbeitsspeicher puffert; ein
+Neustart leert den Puffer. Ohne `TPULSE_PUBLIC=1` ist der Dienst nur mit IAM-Berechtigung
+erreichbar. Das Webhook-Geheimnis kommt aus dem Secret Manager, nicht aus dem Image.
+
+## Bewusst nicht umgesetzt
 
 Umroutung und Re-Icing bleiben **Vorschläge** der Engine, die die Leitstelle mit Begründung
 bestätigt. Eine vollautomatische Flugumbuchung wird bewusst nicht simuliert, weil sie in der

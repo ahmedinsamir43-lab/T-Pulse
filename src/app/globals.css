@@ -220,9 +220,46 @@ body {
   padding: 0 8px;
 }
 
+@page {
+  size: A4;
+  margin: 14mm 12mm;
+}
+
 @media print {
   .no-print {
     display: none !important;
+  }
+  /* Auch im dunklen Farbschema wird auf weißem Blatt gedruckt, einschließlich der Ränder */
+  html {
+    color-scheme: light !important;
+  }
+  html,
+  body {
+    background: #fff !important;
+  }
+  main {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+  /* Der Bericht füllt das Blatt; Rahmen und Schatten gehören nur zur Bildschirmansicht */
+  .report-paper {
+    max-width: none !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  /* Kästen, Tabellenzeilen und Unterschriften nicht über den Seitenwechsel teilen */
+  .report-keep,
+  .report-paper tr,
+  .report-paper dl > div {
+    break-inside: avoid;
+  }
+  .report-paper h2,
+  .report-paper h3 {
+    break-after: avoid;
   }
 }
 

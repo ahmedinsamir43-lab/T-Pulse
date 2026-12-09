@@ -1,6 +1,6 @@
 "use client";
 
-import { ShieldAlert, ShieldCheck } from "lucide-react";
+import { Download, ShieldAlert, ShieldCheck } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { AuditTable } from "@/components/audit/AuditTable";
@@ -41,6 +41,46 @@ export default function AuditPage() {
           .includes(needle)),
   );
   const last = audit[audit.length - 1];
+
+  /** Lädt die gefilterten Einträge als Datei; die Hashes erlauben die Prüfung außerhalb. */
+  const download = (format: "json" | "csv") => {
+    const rows = [...entries].sort((x, y) => x.seq - y.seq);
+    const quote = (value: unknown) => `"${String(value ?? "").replaceAll('"', '""')}"`;
+    const content =
+      format === "json"
+        ? JSON.stringify(rows, null, 2)
+        : [
+            ["seq", "at", "actorRole", "actor", "action", "entityType", "entityId", "reason"]
+              .concat(["details", "prevHash", "hash"])
+              .join(";"),
+            ...rows.map((entry) =>
+              [
+                entry.seq,
+                entry.at,
+                entry.actorRole,
+                entry.actor,
+                entry.action,
+                entry.entityType,
+                entry.entityId,
+                entry.reason,
+                JSON.stringify(entry.details),
+                entry.prevHash,
+                entry.hash,
+              ]
+                .map(quote)
+                .join(";"),
+            ),
+          ].join("\r\n");
+    const blob = new Blob([format === "csv" ? `\uFEFF${content}` : content], {
+      type: format === "json" ? "application/json" : "text/csv;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `tpulse-audit-trail.${format}`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <div className="flex flex-col gap-6">
@@ -88,6 +128,26 @@ export default function AuditPage() {
         title={t("audit.tableTitle")}
         subtitle={t("audit.visibleCount", { visible: visible.length, total: audit.length })}
         padded={false}
+        actions={
+          <>
+            <Button
+              className="h-9 px-3"
+              icon={<Download className="h-4 w-4" aria-hidden />}
+              disabled={entries.length === 0}
+              onClick={() => download("csv")}
+            >
+              CSV
+            </Button>
+            <Button
+              className="h-9 px-3"
+              icon={<Download className="h-4 w-4" aria-hidden />}
+              disabled={entries.length === 0}
+              onClick={() => download("json")}
+            >
+              JSON
+            </Button>
+          </>
+        }
       >
         <div className="grid gap-3 border-b border-line p-4 sm:grid-cols-3">
           <select

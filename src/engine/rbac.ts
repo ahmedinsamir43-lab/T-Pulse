@@ -18,6 +18,8 @@ export type Permission =
   | "disruption.report"
   | "route.reroute"
   | "alert.ack"
+  | "disposition.release"
+  | "disposition.quarantine"
   | "price.view"
   | "cost.view"
   | "patient.view"
@@ -29,7 +31,14 @@ const MATRIX: Record<Role, readonly Permission[]> = {
   site: ["shipment.book", "shipment.book_api", "price.view", "patient.view"],
   // Der Sponsor fragt Preise an und bucht für die eigenen Studien; in laufende Sendungen
   // greift er nicht ein.
-  sponsor: ["shipment.book", "shipment.book_api", "price.view"],
+  // Über Freigabe oder Quarantäne entscheidet die Qualitätssicherung des Sponsors.
+  sponsor: [
+    "shipment.book",
+    "shipment.book_api",
+    "price.view",
+    "disposition.release",
+    "disposition.quarantine",
+  ],
   control: [
     "shipment.book",
     "shipment.book_api",
@@ -39,6 +48,8 @@ const MATRIX: Record<Role, readonly Permission[]> = {
     "disruption.report",
     "route.reroute",
     "alert.ack",
+    // Die Leitstelle kann vorsorglich sperren, aber nicht freigeben
+    "disposition.quarantine",
     "network.view_all",
     "audit.view_all",
     "interfaces.test",

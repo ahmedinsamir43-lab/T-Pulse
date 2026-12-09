@@ -1,0 +1,9 @@
+# Was nicht zu Cloud Build hochgeladen wird (das Image entsteht aus dem Dockerfile).
+.git
+.gitignore
+.github
+node_modules
+.next
+coverage
+*.tsbuildinfo
+.env*

@@ -8,6 +8,7 @@ import { Pill } from "@/components/ui/Pill";
 import { getNode, getOrg, orgNode } from "@/data/network";
 import { getStudy } from "@/data/studies";
 import { whereabouts } from "@/engine/progress";
+import { hasArrived } from "@/engine/report";
 import { planOf, routeSummary } from "@/engine/routing";
 import { telemetryAt } from "@/engine/telemetry";
 import type { Shipment } from "@/engine/types";
@@ -67,7 +68,7 @@ export function ShipmentTable({ shipments, now }: { shipments: Shipment[]; now: 
             const frozen = shipment.maxC < 0;
             const open = shipment.status === "booked" || shipment.status === "in_transit";
             const plan = planOf(shipment);
-            const active = shipment.status === "in_transit" || shipment.status === "delivered";
+            const active = shipment.status === "in_transit" || hasArrived(shipment.status);
             const telemetry = plan && active ? telemetryAt(shipment, plan, now) : undefined;
             const last = telemetry?.readings[telemetry.readings.length - 1];
             const out =

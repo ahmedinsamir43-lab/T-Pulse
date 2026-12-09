@@ -30,10 +30,22 @@ import {
 import { findOffer, offersFor, proposalCharge } from "@/engine/offers";
 import { currentTotal } from "@/engine/pricing";
 import { actorLabel, can, projectShipment } from "@/engine/rbac";
+import { buildGdpReport, dispositionOptions } from "@/engine/report";
 import { activeDisruptions, planOf, proposeOptions, routeSummary } from "@/engine/routing";
 import { advance, clearable, type SimEvent } from "@/engine/simulation";
+import { telemetryAt } from "@/engine/telemetry";
 import { zonedToUtc } from "@/engine/time";
-import type { Alert, AuditEntry, Itinerary, Lang, Role, Session, Shipment } from "@/engine/types";
+import type {
+  Alert,
+  AuditEntry,
+  Disposition,
+  DispositionDecision,
+  Itinerary,
+  Lang,
+  Role,
+  Session,
+  Shipment,
+} from "@/engine/types";
 import { translate, type TKey, type TVars } from "@/i18n";
 import type { BookingAck } from "@/integrations/booking";
 import { ALERT_KEY, alertText } from "@/lib/alertText";
@@ -75,6 +87,10 @@ interface Actions {
    */
   advanceTo: (now: number) => RaisedAlert[];
   acknowledgeAlert: (shipmentId: string, alertId: string, note: string) => boolean;
+  /** Freigabe oder Quarantäne nach der Zustellung; die Begründung ist Pflicht. */
+  decideDisposition: (shipmentId: string, decision: DispositionDecision, reason: string) => boolean;
+  /** Vermerkt den Ausdruck bzw. Export eines GDP-Berichts im Audit Trail. */
+  logReportExport: (shipmentId: string) => boolean;
   /** Legt den Demodatenbestand an, falls noch kein Audit Trail existiert. */
   ensureSeeded: () => void;
   resetDemo: () => void;
@@ -767,6 +783,92 @@ export const useApp = create<AppState>()(
                 severity: alert.severity,
                 raisedAt: alert.at,
                 message: alertText(alert, t, lang),
+              },
+            }),
+          });
+          return true;
+        },
+
+        decideDisposition: (shipmentId, decision, reason) => {
+          const { session, shipments } = get();
+          const shipment = shipments.find((item) => item.id === shipmentId);
+          if (!shipment || reason.trim().length < 10) return false;
+          // Nur wer die Sendung sehen darf, entscheidet über sie (Sponsor: eigene Studien)
+          if (!projectShipment(session, shipment)) return false;
+          if (!dispositionOptions(session.role, shipment.status).includes(decision)) return false;
+          const plan = planOf(shipment);
+          if (!plan) return false;
+          const report = buildGdpReport(
+            shipment,
+            plan,
+            telemetryAt(shipment, plan, simMs()).readings,
+          );
+          const at = simDate().toISOString();
+          const disposition: Disposition = {
+            decision,
+            at,
+            by: actorLabel(session),
+            role: session.role,
+            reason: reason.trim(),
+          };
+          const updated: Shipment = {
+            ...shipment,
+            status: decision,
+            dispositions: [...(shipment.dispositions ?? []), disposition],
+          };
+          commit({
+            shipments: shipments.map((item) => (item.id === shipmentId ? updated : item)),
+            audit: log({
+              actorRole: session.role,
+              actor: actorLabel(session),
+              action: decision === "released" ? "shipment.release" : "shipment.quarantine",
+              entityType: "shipment",
+              entityId: shipmentId,
+              reason: reason.trim(),
+              details: {
+                previousStatus: shipment.status,
+                assessment: report.assessment,
+                recommendation: report.recommendation,
+                excursions: report.excursions.length,
+                excursionMin: report.excursionTotalMin,
+                unacknowledgedAlerts: report.unacknowledged,
+                minC: report.temperature?.minC ?? null,
+                maxC: report.temperature?.maxC ?? null,
+                // Freigabe trotz Exkursion oder offener Warnungen bleibt als solche erkennbar
+                againstRecommendation:
+                  decision === "released" && report.recommendation !== "release",
+                reportChecksum: report.checksum,
+              },
+            }),
+          });
+          return true;
+        },
+
+        logReportExport: (shipmentId) => {
+          const { session, shipments, lang } = get();
+          const shipment = shipments.find((item) => item.id === shipmentId);
+          if (!shipment || !projectShipment(session, shipment)) return false;
+          const plan = planOf(shipment);
+          if (!plan) return false;
+          const report = buildGdpReport(
+            shipment,
+            plan,
+            telemetryAt(shipment, plan, simMs()).readings,
+          );
+          commit({
+            audit: log({
+              actorRole: session.role,
+              actor: actorLabel(session),
+              action: "report.export",
+              entityType: "shipment",
+              entityId: shipmentId,
+              reason: translate(lang, "audit.reason.reportExport"),
+              details: {
+                report: report.kind,
+                assessment: report.assessment,
+                readings: report.temperature?.readings ?? 0,
+                excursions: report.excursions.length,
+                reportChecksum: report.checksum,
               },
             }),
           });

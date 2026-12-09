@@ -311,3 +311,72 @@ describe("Preise, Angebote und Buchung", () => {
     expect(entry?.details).toMatchObject({ priceDelta: expected.total });
   });
 });
+
+describe("Freigabe und Quarantäne nach der Zustellung", () => {
+  const sydney = () => byProtocol("APT-RSP-055");
+
+  it("lässt die Leitstelle sperren, aber nicht freigeben", () => {
+    expect(sydney().status).toBe("delivered");
+    expect(app().decideDisposition(sydney().id, "released", "Leitstelle gibt nicht frei")).toBe(
+      false,
+    );
+    expect(app().decideDisposition(sydney().id, "quarantined", "zu kurz")).toBe(false);
+    expect(
+      app().decideDisposition(sydney().id, "quarantined", "Schockereignis beim Umschlag, QA prüft"),
+    ).toBe(true);
+    expect(sydney()).toMatchObject({
+      status: "quarantined",
+      dispositions: [{ decision: "quarantined", role: "control" }],
+    });
+    expect(app().audit[app().audit.length - 1]).toMatchObject({
+      action: "shipment.quarantine",
+      details: { previousStatus: "delivered", excursions: 0 },
+    });
+    // Eine gesperrte Sendung kann die Leitstelle nicht erneut entscheiden
+    expect(app().decideDisposition(sydney().id, "quarantined", "noch einmal sperren")).toBe(false);
+  });
+
+  it("lässt nur den Sponsor der Studie freigeben und vermerkt die Empfehlung", () => {
+    app().setRole("sponsor");
+    // Helix ist nicht der Sponsor der Studie
+    expect(app().decideDisposition(sydney().id, "released", "fremde Studie freigeben")).toBe(false);
+    app().setIdentity("org-aurora");
+    expect(
+      app().decideDisposition(
+        sydney().id,
+        "released",
+        "Schock ohne Befund, Sichtprüfung beim Empfänger in Ordnung",
+      ),
+    ).toBe(true);
+    expect(sydney().status).toBe("released");
+    const entry = app().audit[app().audit.length - 1]!;
+    expect(entry).toMatchObject({ action: "shipment.release", actorRole: "sponsor" });
+    // Die Schockwarnung ist nicht quittiert: Freigabe weicht von der Empfehlung ab
+    expect(entry.details).toMatchObject({
+      recommendation: "review",
+      againstRecommendation: true,
+      unacknowledgedAlerts: 1,
+    });
+    expect(entry.details.reportChecksum).toMatch(/^[0-9a-f]{64}$/);
+    // Freigabe ist endgültig
+    expect(app().decideDisposition(sydney().id, "quarantined", "nachträglich sperren")).toBe(false);
+    expect(verifyChain(app().audit).ok).toBe(true);
+  });
+
+  it("entscheidet erst nach der Zustellung und vermerkt den Berichtsdruck", () => {
+    app().setRole("sponsor");
+    const boston = byProtocol("HLX-ONC-301");
+    expect(app().decideDisposition(boston.id, "released", "noch gar nicht zugestellt")).toBe(false);
+
+    const before = app().audit.length;
+    expect(app().logReportExport(boston.id)).toBe(true);
+    expect(app().audit).toHaveLength(before + 1);
+    expect(app().audit[before]).toMatchObject({
+      action: "report.export",
+      entityId: boston.id,
+      details: { report: "interim" },
+    });
+    // Fremde Sendung: kein Bericht, kein Eintrag
+    expect(app().logReportExport(sydney().id)).toBe(false);
+  });
+});

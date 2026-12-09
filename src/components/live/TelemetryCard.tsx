@@ -12,6 +12,7 @@ import { getNode } from "@/data/network";
 import { trendOf } from "@/engine/alerts";
 import type { Telemetry } from "@/engine/telemetry";
 import type { PlanStep, RoutePlan, Shipment } from "@/engine/types";
+import { hasArrived } from "@/engine/report";
 import { useT } from "@/i18n/useT";
 import { lastMessage } from "@/integrations/simulatedLogger";
 import { formatDuration, formatLocal, formatNumber } from "@/lib/format";
@@ -93,7 +94,7 @@ export function TelemetryCard({
   const last = readings[readings.length - 1];
   const pickup = ms(plan.pickupAt);
   const started = now >= pickup;
-  const delivered = shipment.status === "delivered";
+  const delivered = hasArrived(shipment.status);
   const eta = plan.eta === null ? null : ms(plan.eta);
   const domain = useMemo<[number, number]>(
     () => [pickup, eta ?? Math.max(now, pickup) + 2 * 3_600_000],

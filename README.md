@@ -11,13 +11,13 @@ manipulationserkennbarer Audit Trail.
 
 ## Stand
 
-| Meilenstein | Inhalt                                                                            | Status  |
-| ----------- | --------------------------------------------------------------------------------- | ------- |
-| M1          | Fundament, Stammdaten, Rollen (RBAC), Buchung, Schnittstellen, Audit Trail, Karte | fertig  |
-| M2          | Multi-Leg-Routing, Haltezeit-Budget, Störungs-Engine, Re-Icing-Vorschläge         | fertig  |
-| M3          | Live-Simulation, Telemetrie-Chart, Predictive Alerts, Demo-Trigger, Weltrouten    | fertig  |
-| M3+         | Preisauskunft, Angebote wie auf einer Buchungsplattform, Kostentransparenz        | fertig  |
-| M4          | GDP-Bericht (Druck/PDF), Cloud-Run-Deployment, Feinschliff                        | geplant |
+| Meilenstein | Inhalt                                                                            | Status |
+| ----------- | --------------------------------------------------------------------------------- | ------ |
+| M1          | Fundament, Stammdaten, Rollen (RBAC), Buchung, Schnittstellen, Audit Trail, Karte | fertig |
+| M2          | Multi-Leg-Routing, Haltezeit-Budget, Störungs-Engine, Re-Icing-Vorschläge         | fertig |
+| M3          | Live-Simulation, Telemetrie-Chart, Predictive Alerts, Demo-Trigger, Weltrouten    | fertig |
+| M3+         | Preisauskunft, Angebote wie auf einer Buchungsplattform, Kostentransparenz        | fertig |
+| M4          | GDP-Bericht (Druck/PDF), Freigabe/Quarantäne, Audit-Export, Cloud-Run-Deployment  | fertig |
 
 ## Start
 
@@ -115,6 +115,26 @@ Abflugzeiten erfunden. Eine vollautomatische Flugumbuchung wird bewusst nicht si
 
 Messwerte sind simuliert (vereinfachtes Wärmemodell), keine Daten realer Geräte.
 
+## Was M4 kann
+
+- **GDP Temperature Excursion & Delivery Report** – je Sendung unter „GDP-Bericht“: Sendungs- und
+  Loggerdaten, Transportverlauf mit Soll und Ist, Temperaturkurve mit Grenzen, Minimum, Maximum,
+  Mittelwert und mittlerer kinetischer Temperatur (MKT), jede Exkursion mit Beginn, Dauer und
+  Extremwert, Warnungen mit Bewertung der Leitstelle, Haltezeit-Bilanz und Unterschriftsfelder.
+  Unterwegs als Zwischenbericht, nach der Zustellung als Abschlussbericht.
+- **Druck und PDF** – „Drucken / als PDF speichern“ erzeugt über den Browser ein A4-Dokument; der
+  Abruf steht im Audit Trail. Jeder Bericht trägt eine SHA-256-Prüfsumme über seinen Inhalt.
+- **Freigabe oder Quarantäne** – Nach der Zustellung bewertet T°Pulse die Messreihe (eingehalten,
+  Abweichung, Exkursion) und empfiehlt Freigabe, Prüfung oder Sperre. Die Qualitätssicherung des
+  Sponsors entscheidet mit Pflichtbegründung; die Leitstelle kann nur vorsorglich sperren. Eine
+  Freigabe gegen die Empfehlung ist möglich, wird aber im Audit Trail als solche gekennzeichnet.
+- **Audit-Export** – Der gefilterte Audit Trail lässt sich als CSV oder JSON herunterladen, samt
+  Hash und Vorgänger-Hash jedes Eintrags.
+- **Cloud Run** – `scripts/deploy-cloud-run.sh` baut das Image und stellt den Dienst bereit.
+
+Der Bericht ersetzt keine validierte Chargendokumentation: Die Messwerte sind simuliert, und eine
+elektronische Signatur nach 21 CFR Part 11 ist nicht umgesetzt (Unterschrift von Hand).
+
 ## Preise, Angebote und Kosten
 
 - **Anfragen und buchen wie auf einer Buchungsplattform** – Die Buchungsseite zeigt zu Studie,
@@ -207,8 +227,29 @@ docker build -t tpulse .
 docker run --rm -p 8080:8080 tpulse
 ```
 
-Das Image lauscht auf `PORT` (Standard 8080) und ist damit für Cloud Run vorbereitet; das
-Deployment-Skript folgt mit M4.
+Das Image lauscht auf `PORT` (Standard 8080).
+
+## Cloud Run
+
+```bash
+GCP_PROJECT=<projekt-id> ./scripts/deploy-cloud-run.sh
+```
+
+Das Skript baut das Image mit Cloud Build aus dem Dockerfile und stellt es in `europe-west3`
+(Frankfurt) als Dienst `tpulse` bereit. Voraussetzung: `gcloud` ist angemeldet, im Projekt sind
+Cloud Run, Cloud Build und Artifact Registry aktiviert.
+
+| Variable                     | Wirkung                                                             |
+| ---------------------------- | ------------------------------------------------------------------- |
+| `GCP_PROJECT`                | Projekt-ID (Standard: aktives gcloud-Projekt)                       |
+| `GCP_REGION`                 | Region (Standard: `europe-west3`)                                   |
+| `TPULSE_SERVICE`             | Name des Dienstes (Standard: `tpulse`)                              |
+| `TPULSE_PUBLIC=1`            | Dienst ohne Anmeldung erreichbar; Standard ist Zugriff nur über IAM |
+| `TPULSE_WEBHOOK_SECRET_NAME` | Secret im Secret Manager für die HMAC-Prüfung der Logger-Webhooks   |
+
+Der Dienst läuft mit höchstens einer Instanz, weil der Telemetrie-Puffer im Arbeitsspeicher liegt.
+Sendungen, Buchungen und Audit Trail liegen weiterhin im Browser des jeweiligen Nutzers: Cloud Run
+liefert die Anwendung aus, ersetzt aber keine gemeinsame Datenbank.
 
 ## Datenquellen
 

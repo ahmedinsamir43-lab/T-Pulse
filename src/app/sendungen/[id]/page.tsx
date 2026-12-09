@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Ban, CircleCheck, Lock, MapPin, TriangleAlert } from "lucide-react";
+import { ArrowLeft, Ban, CircleCheck, FileText, Lock, MapPin, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -13,6 +13,7 @@ import { liveTone, remainingText, whereText } from "@/components/live/where";
 import { RouteMap } from "@/components/map/RouteMap";
 import { stepIdLabel, stepTitle } from "@/components/route/describe";
 import { CostCard } from "@/components/price/CostCard";
+import { DispositionCard } from "@/components/report/DispositionCard";
 import { DisruptionPanel } from "@/components/route/DisruptionPanel";
 import { HoldBudget } from "@/components/route/HoldBudget";
 import { ProposalList } from "@/components/route/ProposalList";
@@ -26,6 +27,7 @@ import { getOrg, orgNode } from "@/data/network";
 import { getStudy } from "@/data/studies";
 import { milestones, whereabouts } from "@/engine/progress";
 import { can } from "@/engine/rbac";
+import { buildGdpReport, hasArrived } from "@/engine/report";
 import { activeDisruptions, planOf, proposeOptions } from "@/engine/routing";
 import { telemetryAt } from "@/engine/telemetry";
 import type { PlanIssue, Stage } from "@/engine/types";
@@ -67,6 +69,13 @@ export default function ShipmentPage() {
   const telemetry = useMemo(
     () => (shipment && plan ? telemetryAt(shipment, plan, now) : undefined),
     [shipment, plan, now],
+  );
+  const report = useMemo(
+    () =>
+      shipment && plan && telemetry && hasArrived(shipment.status)
+        ? buildGdpReport(shipment, plan, telemetry.readings)
+        : undefined,
+    [shipment, plan, telemetry],
   );
   const place = useMemo(() => (plan ? whereabouts(plan, now) : undefined), [plan, now]);
   const marks = useMemo(
@@ -155,6 +164,15 @@ export default function ShipmentPage() {
           </Pill>
           {plan && open && <Pill tone={RISK_TONE[plan.risk]}>{t(RISK_KEY[plan.risk])}</Pill>}
         </div>
+        {plan && !report && shipment.status === "in_transit" && (
+          <Link
+            href={`/sendungen/${shipment.id}/bericht`}
+            className="inline-flex h-10 items-center gap-2 rounded-xl border border-line-strong bg-surface-2 px-4 text-sm font-semibold text-fg transition hover:border-accent"
+          >
+            <FileText className="h-4 w-4 text-accent-text" aria-hidden />
+            {t("report.openInterim")}
+          </Link>
+        )}
         {can(role, "shipment.cancel") && shipment.status === "booked" && !cancelling && (
           <Button
             variant="danger"
@@ -252,6 +270,8 @@ export default function ShipmentPage() {
             </Card>
           )}
 
+          {report && <DispositionCard shipment={shipment} report={report} role={role} />}
+
           {open && plan.risk !== "ok" && (
             <Card title={t("proposal.title")} subtitle={t("proposal.subtitle")}>
               <ProposalList
@@ -306,7 +326,7 @@ export default function ShipmentPage() {
             >
               <dl className="grid gap-x-6 gap-y-3 border-b border-line px-5 py-4 sm:grid-cols-3">
                 <ReadOnly
-                  label={t(shipment.status === "delivered" ? "route.deliveredAt" : "route.eta")}
+                  label={t(hasArrived(shipment.status) ? "route.deliveredAt" : "route.eta")}
                   mono
                   value={
                     plan.eta ? formatDateTime(plan.eta, lang, destination?.tz) : t("route.etaOpen")

@@ -58,6 +58,9 @@ export const ACTION_KEY: Record<AuditAction, TKey> = {
   "shipment.deliver": "action.shipment.deliver",
   "alert.raise": "action.alert.raise",
   "alert.ack": "action.alert.ack",
+  "shipment.release": "action.shipment.release",
+  "shipment.quarantine": "action.shipment.quarantine",
+  "report.export": "action.report.export",
   "demo.seed": "action.demo.seed",
 };
 
