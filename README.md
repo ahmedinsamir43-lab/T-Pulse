@@ -1,2 +1,133 @@
-# T-Pulse
-Intelligent Cold-Chain &amp; Routing Engine
+# T°Pulse
+
+**Intelligent Cold-Chain & Routing Engine** – Demonstrator für GDP-konforme Pharmalogistik in
+klinischen Studien (IMP, API, Bioproben): Buchung, Multi-Leg-Kühlkette, Datenlogger-Anbindung und
+manipulationserkennbarer Audit Trail.
+
+> **Demonstrator mit simulierten Daten.** Sponsoren, CROs, Labore, Studien und Patienten sind
+> erfunden. Es besteht keine Verbindung zu Produktivsystemen (IWRS, SAP, Airlines, Zoll). Real sind
+> die Geodaten: Adresse und Koordinaten der TSafe-Zentrale, Flughäfen sowie die Straßenrouten zum
+> Frankfurter Flughafen (OpenStreetMap / OSRM).
+
+## Stand
+
+| Meilenstein | Inhalt                                                                            | Status  |
+| ----------- | --------------------------------------------------------------------------------- | ------- |
+| M1          | Fundament, Stammdaten, Rollen (RBAC), Buchung, Schnittstellen, Audit Trail, Karte | fertig  |
+| M2          | Multi-Leg-Routing, Haltezeit-Budget, Störungs-Engine, Re-Icing-Vorschläge         | geplant |
+| M3          | Live-Simulation, Telemetrie-Chart, Predictive Alerts, Demo-Trigger                | geplant |
+| M4          | GDP-Bericht (Druck/PDF), Cloud-Run-Deployment, Feinschliff                        | geplant |
+
+## Start
+
+Voraussetzung: Node.js 22.
+
+```bash
+npm ci
+```
+
+```bash
+npm run dev
+```
+
+Die App läuft dann unter <http://localhost:3000>. Oberfläche in Deutsch und Englisch (Umschalter im
+Header), Dark- und Light-Mode.
+
+## Prüfen
+
+```bash
+npm test
+```
+
+```bash
+npm run typecheck
+```
+
+```bash
+npm run lint
+```
+
+```bash
+npm run build
+```
+
+## Was M1 kann
+
+- **Rollenumschalter im Header** – Studienzentrum, Sponsor, Leitstelle. Die Sichtbarkeit wird über
+  eine Datenprojektion durchgesetzt (`src/engine/rbac.ts`), nicht nur über ausgeblendete Felder: Der
+  Klarname eines Patienten existiert nur in der Sicht des Studienzentrums; Sponsor und Leitstelle
+  sehen ausschließlich das Pseudonym.
+- **Stammdaten** – Studien mit Sponsor, CRO, Zentren, Zentrallabor und Relation; Verpackungstypen
+  (2–8 °C / 48 h und 72 h, Trockeneis −80 °C / 120 h); Datenlogger-Typen und Gerätepool.
+- **1-Klick-Buchung** – Studie wählen, alles Weitere wird aus den Stammdaten vorbelegt; der nächste
+  freie Datenlogger wird automatisch zugewiesen.
+- **Auto-Booking (SAP/IWRS API)** – sendet einen echten HTTP-Auftrag an `POST /api/v1/bookings` und
+  zeigt Anfrage und Antwort.
+- **Audit Trail** – nur anhängend, mit SHA-256-Hashkette und Pflichtbegründung; die Kettenprüfung
+  erkennt nachträgliche Änderungen.
+- **Karte** – TSafe-Zentrale (Am Kronberger Hang 3, 65824 Schwalbach am Taunus) mit vier realen
+  Straßenrouten zu CargoCity Süd und CargoCity Nord des Frankfurter Flughafens, dazu das weltweite
+  Netzwerk.
+
+## Schnittstellen
+
+| Methode | Pfad                                 | Zweck                                                    |
+| ------- | ------------------------------------ | -------------------------------------------------------- |
+| POST    | `/api/v1/bookings`                   | Buchungsauftrag aus IWRS oder SAP prüfen und bestätigen  |
+| POST    | `/api/v1/telemetry`                  | Webhook für Datenlogger-Messungen (optional HMAC-SHA256) |
+| GET     | `/api/v1/telemetry/{deviceId}?since` | Gepufferte Messungen eines Geräts abrufen (Pull)         |
+| GET     | `/api/v1/openapi`                    | OpenAPI-3.1-Beschreibung                                 |
+| GET     | `/api/health`                        | Betriebsstatus                                           |
+
+Ist die Umgebungsvariable `TPULSE_WEBHOOK_SECRET` gesetzt, verlangt der Telemetrie-Webhook den
+Header `X-TPulse-Signature: sha256=<hex>` (HMAC-SHA256 über den unveränderten Body). Ohne die
+Variable werden Messungen unsigniert angenommen – nur für die Demo gedacht.
+
+Beispiel:
+
+```bash
+curl -X POST http://localhost:3000/api/v1/telemetry \
+  -H 'content-type: application/json' \
+  -d '{"deviceId":"RTC-240117","messageId":"m-1","sentAt":"2026-12-09T10:00:00Z","readings":[{"seq":1,"recordedAt":"2026-12-09T10:00:00Z","temperatureC":5.1}]}'
+```
+
+## Aufbau
+
+```
+src/
+  engine/        reine TypeScript-Logik ohne Framework: Typen, RBAC, Buchung, Audit, Geo, SHA-256
+  data/          Stammdaten und vorab berechnete Straßenrouten
+  integrations/  Verträge und Validierung für IWRS/SAP-Buchung und Datenlogger, OpenAPI
+  server/        serverseitiger Telemetrie-Puffer
+  store/         Zustand-Store (Persistenz im localStorage des Browsers)
+  i18n/          Texte Deutsch/Englisch
+  app/           Seiten und API-Routen (Next.js App Router)
+  components/    Oberfläche
+```
+
+Details, Modellannahmen und Grenzen: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Verhältnis zum Route-Optimizer
+
+T°Pulse ist ein eigenständiges Projekt in einem eigenen Repository. Es greift nicht auf das
+Repository `route-optimizer` zu und verändert dort nichts. Übernommen und nach TypeScript übertragen
+wurden bewährte Ansätze: Luftlinie × Umwegfaktor als Distanzschätzung, das Modell für Audit-Einträge
+und Rechte, die Design-Tokens und die Leaflet-Einbindung.
+
+## Container
+
+```bash
+docker build -t tpulse .
+```
+
+```bash
+docker run --rm -p 8080:8080 tpulse
+```
+
+Das Image lauscht auf `PORT` (Standard 8080) und ist damit für Cloud Run vorbereitet; das
+Deployment-Skript folgt mit M4.
+
+## Datenquellen
+
+Kartenkacheln, Geokodierung und Straßenrouten: © OpenStreetMap-Mitwirkende (ODbL), Routing über
+OSRM. Die Fahrzeiten sind Free-Flow-Werte ohne Verkehrslage.
