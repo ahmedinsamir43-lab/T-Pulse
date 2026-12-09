@@ -11,6 +11,8 @@ export const metadata: Metadata = {
   title: { default: "T°Pulse", template: "%s · T°Pulse" },
   description: "T°Pulse – Intelligent Cold-Chain & Routing Engine",
   applicationName: "T°Pulse",
+  icons: { apple: "/icons/apple-touch-icon.png" },
+  appleWebApp: { capable: true, title: "T°Pulse", statusBarStyle: "black-translucent" },
 };
 
 export const viewport: Viewport = {

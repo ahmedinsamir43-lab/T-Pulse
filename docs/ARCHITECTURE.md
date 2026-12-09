@@ -294,12 +294,72 @@ es nicht. Grenzen: keine elektronische Signatur, keine Benutzeranmeldung, Messwe
 Wärmemodell, keine Stabilitätsdaten des Produkts (die Bewertung einer Exkursion gegen
 Stabilitätsbudgets bleibt Sache der Qualitätssicherung).
 
+## Handy-App: Tracking und Buchung
+
+Die Handy-App (`/mobil`) ist dieselbe Anwendung mit einer eigenen, schlanken Hülle
+(`components/shell/AppShell.tsx` unterscheidet nach Pfad): Kopf mit Sprache und Design, zwei
+Reiter „Verfolgen“ und „Buchen“, kein Weg in die Leitstelle. Ein Web-App-Manifest
+(`app/manifest.ts`) macht sie auf dem Handy installierbar. Einen Service Worker und damit
+Offline-Betrieb gibt es nicht.
+
+**Führendes System ist die Leitstelle.** Alle Sendungen liegen im Browser der Hauptanwendung. Damit
+ein zweites Gerät sie sieht, vermittelt der Server (`store/leitstelleSync.ts`, alle zwei Sekunden):
+
+1. Die Leitstelle veröffentlicht je Sendung die Sicht aus `engine/tracking.ts`
+   (`PUT /api/v1/tracking`). Der Aufruf ersetzt den bisherigen Stand vollständig und nennt die Zeit
+   der Leitstelle. Auch ohne Änderung meldet sie alle sechs Sekunden; nach 15 Sekunden ohne Meldung
+   gilt sie als nicht verbunden.
+2. Die Leitstelle holt offene Buchungsaufträge der App ab (`GET /api/v1/app/orders`), bucht sie
+   mit `bookRemote` und meldet je Auftrag das Ergebnis (`PUT /api/v1/app/orders/{orderId}`).
+
+**Sicht der Sendungsverfolgung** (`trackingView`): Status, Start- und Zielort (Ort und Land, keine
+Organisation), Abholung, zugesagte und prognostizierte Zustellung, Verspätung, Position, Schritte
+mit ausgedünntem Linienzug (höchstens 64 Punkte, Koordinaten auf vier Nachkommastellen),
+Meilensteine und der Zustand der Kühlkette (`pending`, `ok`, `warning` bei laufender Vorwarnung,
+`excursion` ab dem ersten Messwert außerhalb des Bereichs) mit letztem Messwert. Bewusst nicht
+enthalten: Patient, Studie, Kit-Nummern, Organisationen, Preise, Logger-ID, Warnungsdetails und
+Audit-Einträge. Ein Test prüft, dass keines dieser Merkmale in der Sicht steht. Der Server
+übernimmt aus einer Veröffentlichung nur bekannte Felder mit gültigen Werten
+(`integrations/tracking.ts`).
+
+**Welcher Stand auf dem Handy gilt** (`components/mobile/useTracking.ts`): Meldet die Leitstelle
+laufend, gilt ihr Stand. Sonst gilt der jüngere aus letzter Meldung und den Demodaten des Geräts;
+die Anzeige nennt die Herkunft („Live von der Leitstelle“, „Letzter gemeldeter Stand“, „Demodaten
+dieses Geräts“). Nur im letzten Fall erscheint eine Demo-Uhr, mit der sich die Tour auf dem Gerät
+abspielen lässt.
+
+**Buchung vom Handy**: Die App rechnet die Angebote selbst (dieselbe Engine, mit der Zeit der
+Leitstelle) und übergibt den Auftrag mit Angebotsnummer und angezeigtem Preis. `bookRemote` prüft
+in der Leitstelle: Organisation und Rolle passen zusammen, das Zentrum bucht nur eigene Abgänge
+bzw. der Sponsor nur für eigene Studien, das Angebot besteht noch und kostet genau den angezeigten
+Preis. Erst dann entsteht die Sendung, mit Audit-Eintrag im Namen des Kunden und dem Vermerk
+„Buchung über die Handy-App“. Jede Auftragskennung wird nur einmal angenommen; antwortet die
+Leitstelle nicht binnen 25 Sekunden, meldet die App die Tour als nicht gebucht. Der Auftrag trägt
+nur das Pseudonym eines Patienten, nie den Klarnamen. Ohne verbundene Leitstelle bucht das Handy in
+seinen eigenen Demodaten, wie die Buchungsmaske am Bildschirm.
+
+Grenzen, die für den Produktivbetrieb zu schließen sind:
+
+- **Keine Anmeldung.** Die Auswahl „Buchen als“ ersetzt sie; die Schnittstellen unter
+  `/api/v1/tracking` und `/api/v1/app/orders` sind offen. Wer die Adresse kennt, kann einen Stand
+  veröffentlichen oder Aufträge einreichen. Die fachlichen Prüfungen der Leitstelle gelten
+  trotzdem, sie ersetzen aber keine Authentifizierung.
+- **Erratbare Buchungsnummern.** Sie sind fortlaufend. Für echtes Tracking ohne Anmeldung gehört
+  ein zusätzlicher, nicht erratbarer Code dazu (oder eine Bindung an das Konto des Kunden).
+- **Kein gemeinsamer Speicher.** Stand und Auftragseingang liegen im Arbeitsspeicher einer
+  Serverinstanz und sind nach einem Neustart leer, bis die Leitstelle wieder meldet. Sind zwei
+  Leitstellen gleichzeitig geöffnet, überschreiben sie gegenseitig ihren Stand. Buchungen ohne
+  verbundene Leitstelle bleiben auf dem Gerät und können dieselbe Nummer tragen wie eine spätere
+  Buchung der Leitstelle.
+- **Buchungsliste des Geräts.** „Auf diesem Gerät gebucht“ ist eine Merkliste im Speicher des
+  Handys, kein Kundenkonto.
+
 ## Betrieb auf Cloud Run
 
 `scripts/deploy-cloud-run.sh` ruft `gcloud run deploy --source .` auf; Cloud Build baut das Image
 aus dem Dockerfile (Next.js `output: "standalone"`, Nutzer `node`, Port 8080). Der Dienst ist auf
-eine Instanz begrenzt, weil `server/` die Logger-Nachrichten im Arbeitsspeicher puffert; ein
-Neustart leert den Puffer. Ohne `TPULSE_PUBLIC=1` ist der Dienst nur mit IAM-Berechtigung
+eine Instanz begrenzt, weil `server/` Logger-Nachrichten, Tracking-Stand und Auftragseingang im
+Arbeitsspeicher hält; ein Neustart leert sie. Ohne `TPULSE_PUBLIC=1` ist der Dienst nur mit IAM-Berechtigung
 erreichbar. Das Webhook-Geheimnis kommt aus dem Secret Manager, nicht aus dem Image.
 
 ## Bewusst nicht umgesetzt

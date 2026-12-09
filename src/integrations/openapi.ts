@@ -9,7 +9,7 @@ export const OPENAPI = {
     title: "T°Pulse API",
     version: "0.1.0",
     description:
-      "Interfaces of the T°Pulse cold-chain engine: price quotes, automated bookings (IWRS, SAP) and data logger telemetry. Demo system; data is held in memory.",
+      "Interfaces of the T°Pulse cold-chain engine: price quotes, automated bookings (IWRS, SAP), data logger telemetry and shipment tracking. Demo system; data is held in memory.",
   },
   paths: {
     "/api/v1/bookings": {
@@ -127,9 +127,369 @@ export const OPENAPI = {
         },
       },
     },
+    "/api/v1/app/orders": {
+      post: {
+        summary: "Phone app submits a booking order",
+        description:
+          "The order is booked by the control tower application, which checks permissions, study, shipper, offer and price. Poll GET /api/v1/app/orders/{orderId} for the result. Demo: no authentication.",
+        requestBody: {
+          required: true,
+          content: json({ $ref: "#/components/schemas/MobileOrder" }),
+        },
+        responses: {
+          "202": { description: "Order accepted for processing" },
+          "413": { description: "Body larger than 16 KiB", content: json(problem) },
+          "422": { description: "Validation failed", content: json(problem) },
+          "503": { description: "Too many open orders", content: json(problem) },
+        },
+      },
+      get: {
+        summary: "Open orders for the control tower",
+        responses: {
+          "200": {
+            description: "Orders without a result",
+            content: json({
+              type: "object",
+              properties: {
+                orders: { type: "array", items: { $ref: "#/components/schemas/MobileOrder" } },
+              },
+            }),
+          },
+        },
+      },
+    },
+    "/api/v1/app/orders/{orderId}": {
+      get: {
+        summary: "Result of a booking order",
+        parameters: [{ name: "orderId", in: "path", required: true, schema: { type: "string" } }],
+        responses: {
+          "200": {
+            description: "pending, or done with the result",
+            content: json({ $ref: "#/components/schemas/MobileOrderStatus" }),
+          },
+          "404": { description: "Unknown or expired order", content: json(problem) },
+        },
+      },
+      put: {
+        summary: "Control tower reports the result of an order",
+        parameters: [{ name: "orderId", in: "path", required: true, schema: { type: "string" } }],
+        requestBody: {
+          required: true,
+          content: json({ $ref: "#/components/schemas/MobileOrderResult" }),
+        },
+        responses: {
+          "200": {
+            description: "Result stored; the first result wins",
+            content: json({ $ref: "#/components/schemas/MobileOrderStatus" }),
+          },
+          "404": { description: "Unknown or expired order", content: json(problem) },
+          "422": { description: "Validation failed", content: json(problem) },
+        },
+      },
+    },
+    "/api/v1/tracking": {
+      get: {
+        summary: "Whether a control tower is publishing",
+        responses: {
+          "200": {
+            description: "Connection status and the control tower's clock",
+            content: json({
+              type: "object",
+              properties: {
+                live: { type: "boolean" },
+                asOf: { type: ["string", "null"], format: "date-time" },
+                ageMs: { type: ["integer", "null"] },
+                shipments: { type: "integer" },
+              },
+            }),
+          },
+        },
+      },
+      put: {
+        summary: "Publish the tracking status of all shipments",
+        description:
+          "Called by the control tower application. Replaces the previously published status completely. Only the reduced tracking view is accepted: no patient, study, kit numbers, organisations, prices or audit entries; unknown fields are dropped. Demo: no authentication, state is held in memory of one instance.",
+        requestBody: {
+          required: true,
+          content: json({
+            type: "object",
+            required: ["asOf", "views"],
+            properties: {
+              asOf: {
+                type: "string",
+                format: "date-time",
+                description: "Clock of the control tower (simulation time in the demo)",
+              },
+              views: {
+                type: "array",
+                maxItems: 100,
+                items: { $ref: "#/components/schemas/TrackingView" },
+              },
+            },
+          }),
+        },
+        responses: {
+          "200": {
+            description: "Status stored",
+            content: json({
+              type: "object",
+              properties: {
+                stored: { type: "integer" },
+                publishedAt: { type: "string", format: "date-time" },
+              },
+            }),
+          },
+          "413": { description: "Body larger than 1 MiB", content: json(problem) },
+          "422": { description: "Validation failed", content: json(problem) },
+        },
+      },
+    },
+    "/api/v1/tracking/{bookingNumber}": {
+      get: {
+        summary: "Tracking status of one shipment",
+        description:
+          "Used by the tracking app. Returns the status last published by the control tower. Spaces, lower case and missing hyphens in the booking number are tolerated.",
+        parameters: [
+          {
+            name: "bookingNumber",
+            in: "path",
+            required: true,
+            schema: { type: "string", pattern: "^TP-\\d{4}-\\d{5}$", example: "TP-2026-00003" },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Published status",
+            content: json({
+              type: "object",
+              properties: {
+                view: { $ref: "#/components/schemas/TrackingView" },
+                publishedAt: { type: "string", format: "date-time" },
+                ageMs: {
+                  type: "integer",
+                  description: "Age of the publication by the server clock",
+                },
+              },
+            }),
+          },
+          "400": { description: "Not a booking number", content: json(problem) },
+          "404": { description: "Nothing published for this number", content: json(problem) },
+        },
+      },
+    },
   },
   components: {
     schemas: {
+      MobileOrder: {
+        type: "object",
+        required: [
+          "orderId",
+          "actor",
+          "studyId",
+          "originOrgId",
+          "readyAt",
+          "kitNumbers",
+          "offerId",
+          "quotedTotal",
+          "reason",
+        ],
+        properties: {
+          orderId: {
+            type: "string",
+            pattern: "^[A-Za-z0-9-]{8,40}$",
+            description: "Chosen by the app; an order id is accepted only once",
+          },
+          actor: {
+            type: "object",
+            properties: {
+              role: { type: "string", enum: ["site", "sponsor"] },
+              orgId: { type: "string" },
+            },
+          },
+          studyId: { type: "string" },
+          originOrgId: { type: "string" },
+          readyAt: { type: "string", format: "date-time" },
+          kitNumbers: { type: "array", maxItems: 50, items: { type: "string" } },
+          subjectPseudonym: { type: "string", description: "Pseudonym only, never a name" },
+          remarks: { type: "string", maxLength: 500 },
+          offerId: { type: "string", example: "OF-10E30AE0" },
+          quotedTotal: {
+            type: "number",
+            description: "Net price shown to the customer; booked only at this price",
+          },
+          reason: { type: "string", maxLength: 200 },
+        },
+      },
+      MobileOrderResult: {
+        oneOf: [
+          {
+            type: "object",
+            properties: {
+              ok: { const: true },
+              bookingNumber: { type: "string", example: "TP-2026-00008" },
+              loggerDeviceId: { type: "string" },
+              total: { type: "number" },
+            },
+          },
+          {
+            type: "object",
+            properties: {
+              ok: { const: false },
+              errors: {
+                type: "array",
+                items: {
+                  type: "string",
+                  enum: [
+                    "origin_not_in_study",
+                    "subject_required",
+                    "kits_required",
+                    "no_logger_available",
+                    "ready_in_past",
+                    "offer_unavailable",
+                    "forbidden",
+                  ],
+                },
+              },
+            },
+          },
+        ],
+      },
+      MobileOrderStatus: {
+        type: "object",
+        properties: {
+          orderId: { type: "string" },
+          status: { type: "string", enum: ["pending", "done"] },
+          result: { $ref: "#/components/schemas/MobileOrderResult" },
+        },
+      },
+      TrackingView: {
+        type: "object",
+        description:
+          "Reduced view of a shipment for recipients and shippers. Times are ISO 8601 in UTC.",
+        required: [
+          "bookingNumber",
+          "status",
+          "asOf",
+          "origin",
+          "destination",
+          "pickupAt",
+          "plannedEta",
+          "position",
+          "steps",
+          "milestones",
+          "temperature",
+        ],
+        properties: {
+          bookingNumber: { type: "string", example: "TP-2026-00003" },
+          status: {
+            type: "string",
+            enum: ["booked", "in_transit", "delivered", "released", "quarantined", "cancelled"],
+          },
+          asOf: { type: "string", format: "date-time" },
+          origin: { $ref: "#/components/schemas/TrackingPlace" },
+          destination: { $ref: "#/components/schemas/TrackingPlace" },
+          pickupAt: { type: "string", format: "date-time" },
+          plannedEta: { type: "string", format: "date-time" },
+          eta: {
+            type: ["string", "null"],
+            format: "date-time",
+            description: "Forecast; null while a connection is open",
+          },
+          deliveredAt: { type: ["string", "null"], format: "date-time" },
+          delayMin: { type: ["integer", "null"] },
+          position: {
+            type: "object",
+            properties: {
+              phase: {
+                type: "string",
+                enum: ["before_pickup", "moving", "ground", "waiting", "delivered"],
+              },
+              lat: { type: "number" },
+              lng: { type: "number" },
+              place: { type: "string" },
+              stepIndex: { type: "integer", description: "Running step, -1 outside a step" },
+            },
+          },
+          steps: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                kind: {
+                  type: "string",
+                  enum: ["road", "export", "flight", "transfer", "reicing", "import"],
+                },
+                stage: { type: "string", enum: ["first_mile", "main_leg", "last_mile"] },
+                from: { type: "string" },
+                to: { type: "string" },
+                flightNo: { type: "string" },
+                longHaul: { type: "boolean" },
+                start: { type: ["string", "null"], format: "date-time" },
+                end: { type: ["string", "null"], format: "date-time" },
+                state: { type: "string", enum: ["done", "active", "pending", "open"] },
+                lost: { type: "boolean" },
+                path: {
+                  type: "array",
+                  maxItems: 64,
+                  description: "Polyline [lat, lng] for road and flight steps",
+                  items: { type: "array", items: { type: "number" }, minItems: 2, maxItems: 2 },
+                },
+              },
+            },
+          },
+          milestones: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                kind: {
+                  type: "string",
+                  enum: [
+                    "booked",
+                    "pickup",
+                    "airport",
+                    "departure",
+                    "hub",
+                    "landed",
+                    "cleared",
+                    "delivered",
+                  ],
+                },
+                state: { type: "string", enum: ["done", "next", "pending", "open"] },
+                planned: { type: "string", format: "date-time" },
+                at: { type: ["string", "null"], format: "date-time" },
+                delayMin: { type: "integer" },
+                place: { type: "string" },
+                timeZone: { type: "string" },
+                flightNo: { type: "string" },
+              },
+            },
+          },
+          temperature: {
+            type: "object",
+            properties: {
+              minC: { type: "number" },
+              maxC: { type: "number" },
+              state: { type: "string", enum: ["pending", "ok", "warning", "excursion"] },
+              lastC: { type: ["number", "null"] },
+              lastAt: { type: ["string", "null"], format: "date-time" },
+              flightMode: { type: "boolean" },
+              offline: { type: "boolean" },
+            },
+          },
+        },
+      },
+      TrackingPlace: {
+        type: "object",
+        properties: {
+          code: { type: "string", description: "IATA code of an airport, otherwise the city" },
+          city: { type: "string" },
+          country: { type: "string" },
+          lat: { type: "number" },
+          lng: { type: "number" },
+          timeZone: { type: "string", example: "Europe/Berlin" },
+        },
+      },
       InboundBookingOrder: {
         type: "object",
         required: [

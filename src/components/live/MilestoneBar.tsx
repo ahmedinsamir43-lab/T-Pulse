@@ -20,7 +20,7 @@ import { useT } from "@/i18n/useT";
 import type { TKey } from "@/i18n";
 import { formatDuration, formatLocal } from "@/lib/format";
 
-const ICON: Record<MilestoneKind, LucideIcon> = {
+export const MILESTONE_ICON: Record<MilestoneKind, LucideIcon> = {
   booked: ClipboardList,
   pickup: PackageCheck,
   airport: Warehouse,
@@ -31,7 +31,7 @@ const ICON: Record<MilestoneKind, LucideIcon> = {
   delivered: FlaskConical,
 };
 
-const LABEL: Record<MilestoneKind, TKey> = {
+export const MILESTONE_LABEL: Record<MilestoneKind, TKey> = {
   booked: "milestone.booked",
   pickup: "milestone.pickup",
   airport: "milestone.airport",
@@ -48,7 +48,7 @@ export function MilestoneBar({ milestones }: { milestones: Milestone[] }) {
   return (
     <ol className="flex overflow-x-auto px-5 py-4">
       {milestones.map((item, index) => {
-        const Icon = item.state === "done" ? Check : ICON[item.kind];
+        const Icon = item.state === "done" ? Check : MILESTONE_ICON[item.kind];
         const node = item.nodeId ? getNode(item.nodeId) : undefined;
         const previous = milestones[index - 1];
         const reached = previous?.state === "done";
@@ -88,7 +88,7 @@ export function MilestoneBar({ milestones }: { milestones: Milestone[] }) {
                 item.state === "pending" || item.state === "open" ? "text-fg-muted" : "text-fg"
               }`}
             >
-              {t(LABEL[item.kind])}
+              {t(MILESTONE_LABEL[item.kind])}
               {node && item.kind !== "booked" && item.kind !== "pickup" && item.kind !== "delivered"
                 ? ` ${code(node)}`
                 : ""}

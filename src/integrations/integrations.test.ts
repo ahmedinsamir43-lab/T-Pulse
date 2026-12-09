@@ -1,16 +1,27 @@
 import { describe, expect, it } from "vitest";
 
 import { addReadings, clearReadings, getReadings } from "@/server/telemetryBuffer";
+import {
+  clearOrders,
+  orderStatus,
+  pendingOrders,
+  resolveOrder,
+  submitOrder,
+} from "@/server/orderInbox";
+import { clearViews, getView, publishStatus, replaceViews } from "@/server/trackingStore";
 
 import { createShipment } from "@/engine/booking";
 import { planInitial, planOf } from "@/engine/routing";
 import { telemetryAt } from "@/engine/telemetry";
+import { trackingViews } from "@/engine/tracking";
 import type { Shipment } from "@/engine/types";
 
 import { bookingRef, DEMO_CLOCK_HEADER, parseBookingOrder, requestClock } from "./booking";
 import { parseTelemetryMessage } from "./logger";
+import { parseMobileOrder, parseMobileOrderResult } from "./mobileOrders";
 import { parseQuoteRequest } from "./quotes";
 import { lastMessage, SimulatedLoggerProvider } from "./simulatedLogger";
+import { parseTrackingPublish } from "./tracking";
 
 const NOW = new Date("2026-12-09T10:00:00Z");
 const order = {
@@ -255,5 +266,201 @@ describe("Preisauskunft", () => {
     expect(fields({ ...request, originCode: "DE-002" })).toEqual(["originCode"]);
     expect(fields({ ...request, readyAt: "2026-12-09T08:00:00Z" })).toEqual(["readyAt"]);
     expect(fields({})).toEqual(["protocol", "originCode", "readyAt"]);
+  });
+});
+
+describe("Tracking-Schnittstelle", () => {
+  const shipment = (): Shipment => {
+    const created = createShipment(
+      {
+        studyId: "study-hlx-onc-301",
+        originOrgId: "org-charite",
+        readyAt: "2026-12-10T00:00:00Z",
+        kitNumbers: ["KIT-301-04101"],
+        subject: { pseudonym: "DE-001-0142", name: "Erika Mustermann" },
+        source: "manual",
+      },
+      [],
+      NOW,
+      "site",
+    );
+    return { ...created, route: planInitial(created) };
+  };
+  const views = () => {
+    const item = shipment();
+    const flight = planOf(item)!.steps.find((step) => step.kind === "flight")!;
+    return trackingViews([item], new Date(flight.start!).getTime() + 30 * 60_000);
+  };
+
+  it("übernimmt eine Veröffentlichung der Leitstelle unverändert", () => {
+    const published = JSON.parse(
+      JSON.stringify({ asOf: "2026-12-10T03:00:00.000Z", views: views() }),
+    ) as unknown;
+    const result = parseTrackingPublish(published);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.publish).toEqual(published);
+  });
+
+  it("verwirft unbekannte Felder, statt sie zu speichern", () => {
+    const [view] = views();
+    const result = parseTrackingPublish({
+      asOf: "2026-12-10T03:00:00.000Z",
+      views: [{ ...view, subject: { name: "Erika Mustermann" }, price: 1200 }],
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(JSON.stringify(result.publish)).not.toContain("Mustermann");
+    expect(result.publish.views[0]).not.toHaveProperty("price");
+  });
+
+  it("weist ungültige Werte mit Feldpfad ab", () => {
+    const [view] = views();
+    const result = parseTrackingPublish({
+      asOf: "2026-12-10T03:00:00.000Z",
+      views: [
+        {
+          ...view,
+          bookingNumber: "<script>",
+          status: "lost",
+          position: { ...view!.position, lat: 123 },
+        },
+      ],
+    });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors.map((error) => error.field)).toEqual(
+      expect.arrayContaining([
+        "views[0].bookingNumber",
+        "views[0].status",
+        "views[0].position.lat",
+      ]),
+    );
+  });
+
+  it("weist doppelte Buchungsnummern, Nicht-Objekte und zu lange Listen ab", () => {
+    const [view] = views();
+    const asOf = "2026-12-10T03:00:00.000Z";
+    expect(parseTrackingPublish({ asOf, views: [view, view] }).ok).toBe(false);
+    expect(parseTrackingPublish("views").ok).toBe(false);
+    expect(parseTrackingPublish({ asOf, views: Array.from({ length: 101 }, () => view) }).ok).toBe(
+      false,
+    );
+    expect(parseTrackingPublish({ views: [] }).ok).toBe(false);
+    expect(parseTrackingPublish({ asOf, views: [] }).ok).toBe(true);
+  });
+
+  it("ersetzt den veröffentlichten Stand vollständig", () => {
+    clearViews();
+    const [view] = views();
+    expect(getView(view!.bookingNumber)).toBeUndefined();
+    expect(replaceViews([view!], "2026-12-09T10:00:00.000Z")).toBe(1);
+    expect(getView(view!.bookingNumber)).toEqual({
+      view,
+      publishedAt: "2026-12-09T10:00:00.000Z",
+    });
+    replaceViews([], "2026-12-09T10:00:02.000Z");
+    expect(getView(view!.bookingNumber)).toBeUndefined();
+  });
+
+  it("meldet die Leitstelle nur als verbunden, solange sie laufend veröffentlicht", () => {
+    clearViews();
+    expect(publishStatus()).toEqual({ live: false, asOf: null, ageMs: null, shipments: 0 });
+    const published = new Date("2026-12-09T10:00:00.000Z").getTime();
+    replaceViews(views(), "2026-12-09T10:00:00.000Z", "2026-12-10T03:00:00.000Z");
+    expect(publishStatus(published + 5_000)).toEqual({
+      live: true,
+      asOf: "2026-12-10T03:00:00.000Z",
+      ageMs: 5_000,
+      shipments: 1,
+    });
+    expect(publishStatus(published + 60_000).live).toBe(false);
+  });
+});
+
+describe("Auftragseingang der Handy-App", () => {
+  const order = {
+    orderId: "app-3f0c2a9e-0001",
+    actor: { role: "site", orgId: "org-charite" },
+    studyId: "study-hlx-onc-301",
+    originOrgId: "org-charite",
+    readyAt: "2026-12-10T08:00:00+01:00",
+    kitNumbers: [" KIT-301-04101 "],
+    subjectPseudonym: "DE-001-0142",
+    offerId: "OF-10E30AE0",
+    quotedTotal: 1431.13,
+    reason: "Planmäßige Visite",
+  };
+
+  it("normalisiert einen gültigen Auftrag", () => {
+    const result = parseMobileOrder({ ...order, subject: { name: "Erika Mustermann" } });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.order.readyAt).toBe("2026-12-10T07:00:00.000Z");
+    expect(result.order.kitNumbers).toEqual(["KIT-301-04101"]);
+    expect(JSON.stringify(result.order)).not.toContain("Mustermann");
+  });
+
+  it("weist unvollständige und fremde Angaben mit Feldpfad ab", () => {
+    const result = parseMobileOrder({
+      ...order,
+      orderId: "x",
+      actor: { role: "control", orgId: "org-tsafe" },
+      kitNumbers: [],
+      offerId: "beliebig",
+      quotedTotal: -1,
+    });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors.map((error) => error.field)).toEqual(
+      expect.arrayContaining(["orderId", "actor.role", "offerId", "quotedTotal"]),
+    );
+    // Ohne Kit-Nummer ist die Form gültig; die Leitstelle lehnt mit Begründung ab
+    expect(result.errors.map((error) => error.field)).not.toContain("kitNumbers");
+  });
+
+  it("prüft das Ergebnis der Leitstelle", () => {
+    expect(
+      parseMobileOrderResult({
+        ok: true,
+        bookingNumber: "TP-2026-00008",
+        loggerDeviceId: "RTC-240131",
+        total: 1431.13,
+      }).ok,
+    ).toBe(true);
+    expect(parseMobileOrderResult({ ok: true, bookingNumber: "8", total: 1 }).ok).toBe(false);
+    expect(parseMobileOrderResult({ ok: false, errors: ["offer_unavailable"] }).ok).toBe(true);
+    expect(parseMobileOrderResult({ ok: false, errors: ["<b>"] }).ok).toBe(false);
+    expect(parseMobileOrderResult({ ok: false, errors: [] }).ok).toBe(false);
+  });
+
+  it("führt einen Auftrag von offen zu erledigt und nimmt ihn nur einmal an", () => {
+    clearOrders();
+    const parsed = parseMobileOrder(order);
+    if (!parsed.ok) throw new Error("Auftrag ungültig");
+    const now = Date.now();
+    expect(submitOrder(parsed.order, now)).toBe("accepted");
+    expect(submitOrder(parsed.order, now)).toBe("known");
+    expect(pendingOrders(now)).toHaveLength(1);
+    expect(orderStatus(order.orderId, now)).toEqual({ orderId: order.orderId, status: "pending" });
+
+    const booked = {
+      ok: true as const,
+      bookingNumber: "TP-2026-00008",
+      loggerDeviceId: "RTC-240131",
+      total: 1431.13,
+    };
+    expect(resolveOrder(order.orderId, booked)).toBe(true);
+    // Das erste Ergebnis gilt
+    expect(resolveOrder(order.orderId, { ok: false, errors: ["forbidden"] })).toBe(true);
+    expect(orderStatus(order.orderId, now)).toEqual({
+      orderId: order.orderId,
+      status: "done",
+      result: booked,
+    });
+    expect(pendingOrders(now)).toHaveLength(0);
+    expect(resolveOrder("app-unbekannt-0000", booked)).toBe(false);
+    // Nach Ablauf der Aufbewahrungszeit ist der Auftrag vergessen
+    expect(orderStatus(order.orderId, now + 16 * 60_000)).toBeUndefined();
   });
 });

@@ -19,11 +19,12 @@ import {
   prefill,
   suggestKitNumber,
   type BookingError,
+  type BookingInput,
 } from "@/engine/booking";
-import { offersFor, QUOTE_STEP_MS } from "@/engine/offers";
+import { offersFor, QUOTE_STEP_MS, quoteTime } from "@/engine/offers";
 import { withoutCost } from "@/engine/pricing";
 import { can, visibleStudies } from "@/engine/rbac";
-import type { Shipment, Study } from "@/engine/types";
+import type { Study } from "@/engine/types";
 import type { TKey } from "@/i18n";
 import { useT } from "@/i18n/useT";
 import {
@@ -34,9 +35,32 @@ import {
 } from "@/integrations/booking";
 import { formatMoney, formatTempRange, fromLocalInput, toLocalInput } from "@/lib/format";
 import { simDate, useNow } from "@/store/clock";
-import { useApp, type BookResult } from "@/store";
+import { useApp } from "@/store";
 
-const ERROR_KEY: Record<BookingError | "forbidden", TKey> = {
+type ErrorCode = BookingError | "forbidden" | "unreachable";
+
+/** Ergebnis einer Buchung, gleich ob hier oder in der Leitstelle gebucht wurde. */
+export type BookingOutcome =
+  { ok: true; id: string; logger: string; total?: number } | { ok: false; errors: ErrorCode[] };
+
+/** Buchungsauftrag, den die Handy-App an die Leitstelle übergibt. */
+export interface RemoteBookingRequest {
+  input: BookingInput;
+  reason: string;
+  quotedTotal: number;
+}
+
+export interface BookingFormProps {
+  /** Schlanke Fassung für die Handy-App: ohne Schnittstellen-Buchung und Gerätedetails */
+  mobile?: boolean;
+  /** Bucht in der Leitstelle statt im Speicher dieses Geräts */
+  remote?: (request: RemoteBookingRequest) => Promise<BookingOutcome>;
+  /** Zeit der Leitstelle; ohne Angabe gilt die Uhr dieses Geräts */
+  nowMs?: number;
+  onBooked?: (booking: { id: string; total: number; from: string; to: string }) => void;
+}
+
+const ERROR_KEY: Record<ErrorCode, TKey> = {
   origin_not_in_study: "booking.error.origin_not_in_study",
   subject_required: "booking.error.subject_required",
   kits_required: "booking.error.kits_required",
@@ -44,6 +68,7 @@ const ERROR_KEY: Record<BookingError | "forbidden", TKey> = {
   ready_in_past: "booking.error.ready_in_past",
   offer_unavailable: "booking.error.offer_unavailable",
   forbidden: "booking.error.forbidden",
+  unreachable: "booking.error.unreachable",
 };
 
 const REASONS: TKey[] = [
@@ -58,7 +83,7 @@ interface Exchange {
   response: BookingAck | ApiProblem | { message: string };
 }
 
-export function BookingForm() {
+export function BookingForm(props: BookingFormProps = {}) {
   const { t } = useT();
   const session = useApp((state) => state.session);
   const studies = useMemo(() => visibleStudies(session), [session]);
@@ -135,7 +160,12 @@ export function BookingForm() {
       </Card>
 
       {/* key: Vorbelegung neu aufbauen, sobald Studie oder Versender wechseln */}
-      <BookingDetails key={`${study.id}:${originOrgId}`} study={study} originOrgId={originOrgId} />
+      <BookingDetails
+        key={`${study.id}:${originOrgId}`}
+        study={study}
+        originOrgId={originOrgId}
+        {...props}
+      />
     </div>
   );
 }
@@ -174,7 +204,14 @@ function StudyOption({
   );
 }
 
-function BookingDetails({ study, originOrgId }: { study: Study; originOrgId: string }) {
+function BookingDetails({
+  study,
+  originOrgId,
+  mobile = false,
+  remote,
+  nowMs,
+  onBooked,
+}: { study: Study; originOrgId: string } & BookingFormProps) {
   const { t, l, lang } = useT();
   const session = useApp((state) => state.session);
   const shipments = useApp((state) => state.shipments);
@@ -185,7 +222,9 @@ function BookingDetails({ study, originOrgId }: { study: Study; originOrgId: str
   const showNames = can(session.role, "patient.view");
 
   // Vorbelegung zum Zeitpunkt des Öffnens (einmalig je Studie und Versender, siehe key)
-  const [readyAt, setReadyAt] = useState(() => toLocalInput(defaultReadyAt(simDate())));
+  const [readyAt, setReadyAt] = useState(() =>
+    toLocalInput(defaultReadyAt(nowMs === undefined ? simDate() : new Date(nowMs))),
+  );
   const [kits, setKits] = useState(() => suggestKitNumber(study, useApp.getState().shipments));
   const [subjectId, setSubjectId] = useState(() => {
     const count = useApp.getState().shipments.filter((s) => s.studyId === study.id).length;
@@ -195,13 +234,14 @@ function BookingDetails({ study, originOrgId }: { study: Study; originOrgId: str
     session.role === "control" ? "booking.reason.onBehalf" : "booking.reason.scheduled",
   );
   const [remarks, setRemarks] = useState("");
-  const [result, setResult] = useState<BookResult | null>(null);
+  const [result, setResult] = useState<BookingOutcome | null>(null);
   const [exchange, setExchange] = useState<Exchange | null>(null);
   const [busy, setBusy] = useState(false);
   const [offerChoice, setOfferChoice] = useState<string | undefined>(undefined);
 
   // Angebote zur Anfrage; der Preis gilt je Fünf-Minuten-Fenster der Simulationsuhr
-  const quoteNow = useNow(QUOTE_STEP_MS);
+  const deviceNow = useNow(QUOTE_STEP_MS);
+  const quoteNow = nowMs === undefined ? deviceNow : quoteTime(nowMs);
   const readyIso = fromLocalInput(readyAt);
   const seeCost = can(session.role, "cost.view");
   const draft = useMemo(
@@ -232,37 +272,61 @@ function BookingDetails({ study, originOrgId }: { study: Study; originOrgId: str
     .map((kit) => kit.trim())
     .filter(Boolean);
 
-  const afterBooking = (outcome: BookResult) => {
+  const local = (outcome: ReturnType<typeof book>): BookingOutcome =>
+    outcome.ok
+      ? {
+          ok: true,
+          id: outcome.shipment.id,
+          logger: outcome.shipment.loggerDeviceId,
+          total: outcome.shipment.price?.total,
+        }
+      : outcome;
+
+  const afterBooking = (outcome: BookingOutcome, quoted?: number) => {
     setResult(outcome);
     if (outcome.ok) {
       const current = useApp.getState().shipments;
       setKits(suggestKitNumber(study, current));
       setRemarks("");
+      onBooked?.({
+        id: outcome.id,
+        total: outcome.total ?? quoted ?? 0,
+        from: info.originNode.city,
+        to: info.destinationNode.city,
+      });
     }
   };
 
-  const submit = () => {
+  const submit = async () => {
     setExchange(null);
     const iso = fromLocalInput(readyAt);
     if (!iso) return setResult({ ok: false, errors: ["ready_in_past"] });
-    afterBooking(
-      book(
-        {
-          studyId: study.id,
-          originOrgId,
-          readyAt: iso,
-          kitNumbers,
-          subject:
-            study.subjectBased && subjectId
-              ? { pseudonym: subjectId, name: showNames ? subject?.name : undefined }
-              : undefined,
-          remarks,
-          source: "manual",
-          offerId: offer?.id,
-        },
-        t(reasonKey),
-      ),
-    );
+    const input: BookingInput = {
+      studyId: study.id,
+      originOrgId,
+      readyAt: iso,
+      kitNumbers,
+      subject:
+        study.subjectBased && subjectId
+          ? // An die Leitstelle geht nur das Pseudonym, nie der Klarname
+            { pseudonym: subjectId, name: showNames && !remote ? subject?.name : undefined }
+          : undefined,
+      remarks,
+      source: "manual",
+      offerId: offer?.id,
+    };
+    if (!remote) return afterBooking(local(book(input, t(reasonKey))), offer?.quote.total);
+    if (!offer) return;
+    setBusy(true);
+    setResult(null);
+    try {
+      afterBooking(
+        await remote({ input, reason: t(reasonKey), quotedTotal: offer.quote.total }),
+        offer.quote.total,
+      );
+    } finally {
+      setBusy(false);
+    }
   };
 
   const autoBook = async () => {
@@ -296,7 +360,9 @@ function BookingDetails({ study, originOrgId }: { study: Study; originOrgId: str
       });
       const body = (await response.json()) as BookingAck | ApiProblem;
       setExchange({ request: order, status: response.status, response: body });
-      if (response.status === 201) afterBooking(bookFromApi(body as BookingAck));
+      if (response.status === 201) {
+        afterBooking(local(bookFromApi(body as BookingAck)), offer?.quote.total);
+      }
     } catch (error) {
       setExchange({
         request: order,
@@ -435,36 +501,40 @@ function BookingDetails({ study, originOrgId }: { study: Study; originOrgId: str
                 }`}
               />
               <ReadOnly label={t("field.loggerType")} value={info.loggerType.model} />
-              <ReadOnly
-                label={t("field.loggerId")}
-                mono
-                value={
-                  info.device ? (
-                    info.device.id
-                  ) : (
-                    <span className="font-sans text-bad-text">
-                      {t(ERROR_KEY.no_logger_available)}
-                    </span>
-                  )
-                }
-              />
-              <ReadOnly
-                label={t("field.interval")}
-                value={t("field.intervalValue", {
-                  measure: info.loggerType.measureIntervalMin,
-                  transmit: info.loggerType.transmitIntervalMin ?? "–",
-                })}
-              />
-              <ReadOnly
-                label={t("field.calibration")}
-                value={
-                  info.device
-                    ? new Date(info.device.calibrationValidUntil).toLocaleDateString(
-                        lang === "de" ? "de-DE" : "en-GB",
+              {!mobile && (
+                <>
+                  <ReadOnly
+                    label={t("field.loggerId")}
+                    mono
+                    value={
+                      info.device ? (
+                        info.device.id
+                      ) : (
+                        <span className="font-sans text-bad-text">
+                          {t(ERROR_KEY.no_logger_available)}
+                        </span>
                       )
-                    : "–"
-                }
-              />
+                    }
+                  />
+                  <ReadOnly
+                    label={t("field.interval")}
+                    value={t("field.intervalValue", {
+                      measure: info.loggerType.measureIntervalMin,
+                      transmit: info.loggerType.transmitIntervalMin ?? "–",
+                    })}
+                  />
+                  <ReadOnly
+                    label={t("field.calibration")}
+                    value={
+                      info.device
+                        ? new Date(info.device.calibrationValidUntil).toLocaleDateString(
+                            lang === "de" ? "de-DE" : "en-GB",
+                          )
+                        : "–"
+                    }
+                  />
+                </>
+              )}
             </dl>
           </Card>
         </div>
@@ -493,27 +563,34 @@ function BookingDetails({ study, originOrgId }: { study: Study; originOrgId: str
           <Button
             variant="primary"
             icon={<Send className="h-4 w-4" aria-hidden />}
-            onClick={submit}
-            disabled={busy || !info.device || !offer}
+            onClick={() => void submit()}
+            disabled={busy || (!remote && !info.device) || !offer}
+            className={mobile ? "h-12! w-full text-base" : ""}
           >
-            {offer
-              ? t("booking.submitPrice", { price: formatMoney(offer.quote.total, lang) })
-              : t("booking.submit")}
+            {busy && remote
+              ? t("booking.sending")
+              : offer
+                ? t("booking.submitPrice", { price: formatMoney(offer.quote.total, lang) })
+                : t("booking.submit")}
           </Button>
-          <Button
-            icon={<PlugZap className="h-4 w-4 text-violet-text" aria-hidden />}
-            onClick={autoBook}
-            disabled={busy || !info.device || !offer}
-          >
-            {t("booking.auto")}
-          </Button>
+          {!mobile && (
+            <Button
+              icon={<PlugZap className="h-4 w-4 text-violet-text" aria-hidden />}
+              onClick={autoBook}
+              disabled={busy || !info.device || !offer}
+            >
+              {t("booking.auto")}
+            </Button>
+          )}
         </div>
-        <p className="mt-2 text-xs text-fg-subtle">
-          {t("booking.autoHint", { system: study.bookingSystem })}
-        </p>
+        {!mobile && (
+          <p className="mt-2 text-xs text-fg-subtle">
+            {t("booking.autoHint", { system: study.bookingSystem })}
+          </p>
+        )}
 
         <div aria-live="polite" className="mt-4 flex flex-col gap-3">
-          {result?.ok && <BookingSuccess shipment={result.shipment} />}
+          {result?.ok && <BookingSuccess id={result.id} logger={result.logger} mobile={mobile} />}
           {errors.length > 0 && (
             <div className="flex items-start gap-2 rounded-xl border border-bad/40 bg-bad-soft p-3 text-sm text-bad-text">
               <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
@@ -550,15 +627,18 @@ function BookingDetails({ study, originOrgId }: { study: Study; originOrgId: str
   );
 }
 
-function BookingSuccess({ shipment }: { shipment: Shipment }) {
+function BookingSuccess({ id, logger, mobile }: { id: string; logger: string; mobile: boolean }) {
   const { t } = useT();
   return (
     <div className="flex items-start gap-2 rounded-xl border border-good/40 bg-good-soft p-3 text-sm text-good-text">
       <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
       <p>
-        {t("booking.success", { id: shipment.id, logger: shipment.loggerDeviceId })}{" "}
-        <Link href={`/sendungen/${shipment.id}`} className="font-semibold underline">
-          {t("booking.successLink")}
+        {t("booking.success", { id, logger })}{" "}
+        <Link
+          href={mobile ? `/mobil/tour/${id}` : `/sendungen/${id}`}
+          className="font-semibold underline"
+        >
+          {t(mobile ? "mobile.trackBooked" : "booking.successLink")}
         </Link>
       </p>
     </div>

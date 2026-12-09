@@ -729,4 +729,77 @@ export const de = {
   "report.generatedBy": "Abgerufen von: {actor}.",
   "report.disclaimer":
     "Demonstrator: Messwerte stammen aus einem vereinfachten Wärmemodell, Organisationen und Studien sind erfunden. Die Unterschriftsfelder sind für die handschriftliche Unterschrift gedacht; eine elektronische Signatur nach 21 CFR Part 11 ist nicht umgesetzt.",
+
+  // Sendungsverfolgung fürs Handy
+  "track.title": "Tour verfolgen",
+  "track.intro": "Buchungsnummer eingeben und die Tour live verfolgen.",
+  "track.number": "Buchungsnummer",
+  "track.submit": "Tour anzeigen",
+  "track.invalid":
+    "Das ist keine gültige Buchungsnummer. Sie hat die Form TP-JJJJ-NNNNN, zum Beispiel TP-2026-00003.",
+  "track.whereToFind": "Die Buchungsnummer steht in der Buchungsbestätigung.",
+  "track.demoHint": "Demo: Die Beispieltouren tragen die Nummern TP-2026-00001 bis TP-2026-00007.",
+  "track.loading": "Tour wird geladen …",
+  "track.notFoundTitle": "Keine Tour mit der Nummer {number} gefunden",
+  "track.notFoundText":
+    "Bitte die Nummer prüfen. Eine neue Buchung erscheint hier, sobald die Leitstelle ihren Stand gemeldet hat.",
+  "track.other": "Andere Buchungsnummer",
+  "track.eta": "Voraussichtliche Zustellung",
+  "track.etaOpen": "Zustelltermin offen",
+  "track.etaOpenHint": "Ein Anschluss wurde verpasst; die Leitstelle plant die Tour neu.",
+  "track.deliveredAt": "Zugestellt",
+  "track.pickup": "Abholung",
+  "track.onTime": "pünktlich",
+  "track.late": "{duration} später als zugesagt",
+  "track.promised": "Zugesagt: {time}",
+  "track.cancelled": "Diese Tour wurde storniert.",
+  "track.progress": "Fortschritt der Tour",
+  "track.temp.title": "Kühlkette",
+  "track.temp.pending": "Noch keine Messwerte",
+  "track.temp.ok": "Temperatur im Sollbereich",
+  "track.temp.warning": "Im Sollbereich, Trend kritisch",
+  "track.temp.warningHint":
+    "Die Temperatur liegt im Sollbereich, nähert sich aber einer Grenze. Die Leitstelle ist informiert.",
+  "track.temp.excursion": "Temperaturabweichung",
+  "track.temp.excursionHint":
+    "Es wurde mindestens ein Messwert außerhalb des Sollbereichs gemessen. Die Leitstelle prüft die Sendung; über die Verwendung entscheidet die Qualitätssicherung.",
+  "track.temp.last": "Letzter Messwert",
+  "track.temp.range": "Sollbereich",
+  "track.temp.measuredAt": "gemessen {time}",
+  "track.temp.flightMode":
+    "Im Flug sendet der Datenlogger nicht. Die Messwerte folgen nach der Landung.",
+  "track.temp.offline": "Dieser Datenlogger wird erst nach der Zustellung ausgelesen.",
+  "track.map": "Position",
+  "track.milestones": "Verlauf",
+  "track.asOf": "Stand: {time}",
+  "track.source.live": "Live von der Leitstelle",
+  "track.source.stale": "Letzter gemeldeter Stand, die Leitstelle meldet gerade nicht",
+  "track.source.device": "Demodaten dieses Geräts",
+  "track.clock": "Demo-Uhr dieses Geräts",
+  "track.openOnPhone": "Handy-Tracking",
+  "audit.reason.mobileBooking": "Buchung über die Handy-App: {reason}",
+
+  // Handy-App: Buchen und Verfolgen
+  "mobile.app": "Buchen & Verfolgen",
+  "mobile.footer": "T°Pulse App · Demonstrator mit simulierten Daten",
+  "mobile.tab.track": "Verfolgen",
+  "mobile.tab.book": "Buchen",
+  "mobile.bookTitle": "Tour buchen",
+  "mobile.bookIntro": "Abholung wählen, Angebote mit Preisen vergleichen und verbindlich buchen.",
+  "mobile.bookAs": "Buchen als",
+  "mobile.bookAsChoose": "Bitte Organisation wählen",
+  "mobile.bookAsHint":
+    "Demo: Die Auswahl ersetzt die Anmeldung. Ein Studienzentrum bucht eigene Abgänge, ein Sponsor für seine Studien.",
+  "mobile.bookLive":
+    "Mit der Leitstelle verbunden: Die Buchung geht direkt an die Leitstelle und erscheint dort und im Tracking.",
+  "mobile.bookDevice":
+    "Keine Leitstelle verbunden: Die Buchung wird nur auf diesem Gerät gespeichert (Demodaten dieses Geräts).",
+  "mobile.trackBooked": "Tour verfolgen",
+  "mobile.myBookings": "Auf diesem Gerät gebucht",
+  "mobile.myBookingsHint":
+    "Die Liste liegt nur auf diesem Gerät. Gezeigt ist der bei der Buchung bestätigte Nettopreis.",
+  "mobile.net": "netto",
+  "booking.sending": "Wird an die Leitstelle übergeben …",
+  "booking.error.unreachable":
+    "Die Leitstelle hat nicht rechtzeitig geantwortet. Die Tour ist nicht gebucht; bitte erneut versuchen.",
 } as const;

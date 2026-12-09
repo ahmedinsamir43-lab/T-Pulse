@@ -14,6 +14,7 @@ import { whereabouts } from "@/engine/progress";
 import { visibleShipments } from "@/engine/rbac";
 import { planOf, proposeOptions } from "@/engine/routing";
 import type { Shipment } from "@/engine/types";
+import type { MobileOrder } from "@/integrations/mobileOrders";
 
 import { simMs, useSim } from "./clock";
 import { jumpBy, jumpToNextEvent, stepTo } from "./driver";
@@ -378,5 +379,92 @@ describe("Freigabe und Quarantäne nach der Zustellung", () => {
     });
     // Fremde Sendung: kein Bericht, kein Eintrag
     expect(app().logReportExport(sydney().id)).toBe(false);
+  });
+});
+
+describe("Buchung aus der Handy-App", () => {
+  const readyAt = () => new Date(simMs() + 6 * 3600_000).toISOString();
+  const order = (changes: Partial<MobileOrder> = {}): MobileOrder => {
+    const [offer] = offersFor(
+      draftShipment("study-hlx-onc-301", "org-charite", readyAt(), new Date(simMs())),
+      simMs(),
+    );
+    return {
+      orderId: "app-3f0c2a9e-0001",
+      actor: { role: "site", orgId: "org-charite" },
+      studyId: "study-hlx-onc-301",
+      originOrgId: "org-charite",
+      readyAt: readyAt(),
+      kitNumbers: ["KIT-301-09001"],
+      subjectPseudonym: "DE-001-0142",
+      offerId: offer!.id,
+      quotedTotal: offer!.quote.total,
+      reason: "Planmäßige Visite",
+      ...changes,
+    };
+  };
+
+  it("bucht im Namen des Kunden zum angezeigten Preis, auch wenn die Leitstelle angemeldet ist", () => {
+    expect(app().session.role).toBe("control");
+    const request = order();
+    const result = app().bookRemote(request);
+    expect(result).toMatchObject({ ok: true, total: request.quotedTotal });
+    if (!result.ok) return;
+    const shipment = app().shipments.find((item) => item.id === result.bookingNumber)!;
+    expect(shipment.createdByRole).toBe("site");
+    expect(shipment.subject).toEqual({ pseudonym: "DE-001-0142" });
+    expect(shipment.price?.offerId).toBe(request.offerId);
+    const entry = app().audit.find(
+      (item) => item.action === "shipment.book" && item.entityId === shipment.id,
+    )!;
+    expect(entry.actorRole).toBe("site");
+    expect(entry.actor).toContain("Charité");
+    expect(entry.reason).toContain("Handy-App");
+    expect(verifyChain(app().audit).ok).toBe(true);
+  });
+
+  it("lehnt ab, wenn der Preis nicht mehr dem angezeigten entspricht", () => {
+    const before = app().shipments.length;
+    expect(app().bookRemote(order({ quotedTotal: 1 }))).toEqual({
+      ok: false,
+      errors: ["offer_unavailable"],
+    });
+    expect(app().bookRemote(order({ offerId: "OF-00000000" }))).toEqual({
+      ok: false,
+      errors: ["offer_unavailable"],
+    });
+    expect(app().shipments).toHaveLength(before);
+  });
+
+  it("lehnt fremde Abgänge, fremde Studien und unbekannte Organisationen ab", () => {
+    const forbidden = { ok: false, errors: ["forbidden"] };
+    // Ein Zentrum bucht nur eigene Abgänge
+    expect(app().bookRemote(order({ actor: { role: "site", orgId: "org-ukf" } }))).toEqual(
+      forbidden,
+    );
+    // Ein Sponsor bucht nur für eigene Studien
+    expect(app().bookRemote(order({ actor: { role: "sponsor", orgId: "org-aurora" } }))).toEqual(
+      forbidden,
+    );
+    // Rolle und Organisation müssen zusammenpassen
+    expect(app().bookRemote(order({ actor: { role: "sponsor", orgId: "org-charite" } }))).toEqual(
+      forbidden,
+    );
+    expect(
+      app().bookRemote(order({ actor: { role: "site", orgId: "org-gibt-es-nicht" } })),
+    ).toEqual(forbidden);
+    expect(app().bookRemote(order({ studyId: "study-unbekannt" }))).toEqual(forbidden);
+  });
+
+  it("lässt einen Sponsor für die Versender seiner Studien buchen", () => {
+    const result = app().bookRemote(order({ actor: { role: "sponsor", orgId: "org-helix" } }));
+    expect(result.ok).toBe(true);
+  });
+
+  it("meldet fachliche Fehler wie eine fehlende Kit-Nummer", () => {
+    expect(app().bookRemote(order({ kitNumbers: [] }))).toEqual({
+      ok: false,
+      errors: ["kits_required"],
+    });
   });
 });

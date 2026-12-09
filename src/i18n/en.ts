@@ -721,4 +721,77 @@ export const en: Record<keyof typeof de, string> = {
   "report.generatedBy": "Retrieved by: {actor}.",
   "report.disclaimer":
     "Demonstrator: readings come from a simplified thermal model; organisations and studies are fictional. The signature fields are intended for handwritten signatures; an electronic signature according to 21 CFR Part 11 is not implemented.",
+
+  // Shipment tracking for phones
+  "track.title": "Track a tour",
+  "track.intro": "Enter the booking number and follow the tour live.",
+  "track.number": "Booking number",
+  "track.submit": "Show tour",
+  "track.invalid":
+    "This is not a valid booking number. It has the form TP-YYYY-NNNNN, for example TP-2026-00003.",
+  "track.whereToFind": "The booking number is shown in the booking confirmation.",
+  "track.demoHint": "Demo: the sample tours have the numbers TP-2026-00001 to TP-2026-00007.",
+  "track.loading": "Loading tour …",
+  "track.notFoundTitle": "No tour found with the number {number}",
+  "track.notFoundText":
+    "Please check the number. A new booking appears here as soon as the control tower has published its status.",
+  "track.other": "Other booking number",
+  "track.eta": "Estimated delivery",
+  "track.etaOpen": "Delivery time open",
+  "track.etaOpenHint": "A connection was missed; the control tower is replanning the tour.",
+  "track.deliveredAt": "Delivered",
+  "track.pickup": "Pickup",
+  "track.onTime": "on time",
+  "track.late": "{duration} later than promised",
+  "track.promised": "Promised: {time}",
+  "track.cancelled": "This tour was cancelled.",
+  "track.progress": "Progress of the tour",
+  "track.temp.title": "Cold chain",
+  "track.temp.pending": "No readings yet",
+  "track.temp.ok": "Temperature within range",
+  "track.temp.warning": "Within range, critical trend",
+  "track.temp.warningHint":
+    "The temperature is within range but approaching a limit. The control tower has been informed.",
+  "track.temp.excursion": "Temperature excursion",
+  "track.temp.excursionHint":
+    "At least one reading was outside the required range. The control tower is reviewing the shipment; quality assurance decides on its use.",
+  "track.temp.last": "Latest reading",
+  "track.temp.range": "Required range",
+  "track.temp.measuredAt": "measured {time}",
+  "track.temp.flightMode":
+    "The data logger does not transmit in flight. Readings follow after landing.",
+  "track.temp.offline": "This data logger is read out only after delivery.",
+  "track.map": "Position",
+  "track.milestones": "Progress",
+  "track.asOf": "As of: {time}",
+  "track.source.live": "Live from the control tower",
+  "track.source.stale": "Last published status, the control tower is not reporting right now",
+  "track.source.device": "Demo data of this device",
+  "track.clock": "Demo clock of this device",
+  "track.openOnPhone": "Phone tracking",
+  "audit.reason.mobileBooking": "Booking via the phone app: {reason}",
+
+  // Phone app: book and track
+  "mobile.app": "Book & track",
+  "mobile.footer": "T°Pulse App · demonstrator with simulated data",
+  "mobile.tab.track": "Track",
+  "mobile.tab.book": "Book",
+  "mobile.bookTitle": "Book a tour",
+  "mobile.bookIntro": "Choose the pickup, compare offers with prices and book bindingly.",
+  "mobile.bookAs": "Book as",
+  "mobile.bookAsChoose": "Please choose an organisation",
+  "mobile.bookAsHint":
+    "Demo: the selection replaces a login. A study site books its own outbound shipments, a sponsor books for its studies.",
+  "mobile.bookLive":
+    "Connected to the control tower: the booking goes straight to the control tower and appears there and in tracking.",
+  "mobile.bookDevice":
+    "No control tower connected: the booking is stored on this device only (demo data of this device).",
+  "mobile.trackBooked": "Track tour",
+  "mobile.myBookings": "Booked on this device",
+  "mobile.myBookingsHint":
+    "This list is stored on this device only. It shows the net price confirmed at booking.",
+  "mobile.net": "net",
+  "booking.sending": "Handing over to the control tower …",
+  "booking.error.unreachable":
+    "The control tower did not answer in time. The tour is not booked; please try again.",
 };

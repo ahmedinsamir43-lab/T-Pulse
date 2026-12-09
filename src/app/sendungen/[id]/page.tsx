@@ -1,6 +1,15 @@
 "use client";
 
-import { ArrowLeft, Ban, CircleCheck, FileText, Lock, MapPin, TriangleAlert } from "lucide-react";
+import {
+  ArrowLeft,
+  Ban,
+  CircleCheck,
+  FileText,
+  Lock,
+  MapPin,
+  Smartphone,
+  TriangleAlert,
+} from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -164,6 +173,16 @@ export default function ShipmentPage() {
           </Pill>
           {plan && open && <Pill tone={RISK_TONE[plan.risk]}>{t(RISK_KEY[plan.risk])}</Pill>}
         </div>
+        {plan && shipment.status !== "cancelled" && (
+          <Link
+            href={`/mobil/tour/${shipment.id}`}
+            target="_blank"
+            className="inline-flex h-10 items-center gap-2 rounded-xl border border-line-strong bg-surface-2 px-4 text-sm font-semibold text-fg transition hover:border-accent"
+          >
+            <Smartphone className="h-4 w-4 text-accent-text" aria-hidden />
+            {t("track.openOnPhone")}
+          </Link>
+        )}
         {plan && !report && shipment.status === "in_transit" && (
           <Link
             href={`/sendungen/${shipment.id}/bericht`}

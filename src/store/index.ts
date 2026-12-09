@@ -13,11 +13,13 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
 import { getService } from "@/data/flights";
-import { DEMO_SUBJECTS, getStudy } from "@/data/studies";
+import { ORGANIZATIONS } from "@/data/network";
+import { DEMO_SUBJECTS, getStudy, STUDIES } from "@/data/studies";
 import { appendAudit, type AuditInput } from "@/engine/audit";
 import {
   BookingRejected,
   createShipment,
+  draftShipment,
   type BookingError,
   type BookingInput,
 } from "@/engine/booking";
@@ -48,6 +50,7 @@ import type {
 } from "@/engine/types";
 import { translate, type TKey, type TVars } from "@/i18n";
 import type { BookingAck } from "@/integrations/booking";
+import type { MobileOrder, MobileOrderResult } from "@/integrations/mobileOrders";
 import { ALERT_KEY, alertText } from "@/lib/alertText";
 
 import { simDate, simMs, useSim } from "./clock";
@@ -75,6 +78,8 @@ interface Actions {
   setLang: (lang: Lang) => void;
   book: (input: BookingInput, reason: string) => BookResult;
   bookFromApi: (ack: BookingAck) => BookResult;
+  /** Bucht einen Auftrag aus der Handy-App im Namen des dort gewählten Kunden. */
+  bookRemote: (order: MobileOrder) => MobileOrderResult;
   cancel: (shipmentId: string, reason: string) => boolean;
   /** Meldet eine Störung; die Kette wird daraufhin neu bewertet. */
   reportDisruption: (shipmentId: string, preset: DisruptionPreset) => boolean;
@@ -531,6 +536,58 @@ export const useApp = create<AppState>()(
             return { ok: false, errors: ["forbidden"] };
           }
           return store({ ...input, source: "manual" }, session.role, actorLabel(session), reason);
+        },
+
+        bookRemote: (order) => {
+          const org = ORGANIZATIONS.find((item) => item.id === order.actor.orgId);
+          const study = STUDIES.find((item) => item.id === order.studyId);
+          if (!org || !study || org.kind !== order.actor.role) {
+            return { ok: false, errors: ["forbidden"] };
+          }
+          const session: Session = {
+            role: order.actor.role,
+            siteOrgId: org.id,
+            sponsorOrgId: org.id,
+          };
+          if (!mayBookFor(session, study.id, order.originOrgId)) {
+            return { ok: false, errors: ["forbidden"] };
+          }
+          if (!study.originOrgIds.includes(order.originOrgId)) {
+            return { ok: false, errors: ["origin_not_in_study"] };
+          }
+          // Gebucht wird nur zum Preis, den die App angezeigt hat
+          const now = simDate();
+          const offer = findOffer(
+            draftShipment(study.id, order.originOrgId, order.readyAt, now),
+            now.getTime(),
+            order.offerId,
+          );
+          if (!offer || Math.abs(offer.quote.total - order.quotedTotal) > 0.005) {
+            return { ok: false, errors: ["offer_unavailable"] };
+          }
+          const outcome = store(
+            {
+              studyId: study.id,
+              originOrgId: order.originOrgId,
+              readyAt: order.readyAt,
+              kitNumbers: order.kitNumbers,
+              subject: order.subjectPseudonym ? { pseudonym: order.subjectPseudonym } : undefined,
+              remarks: order.remarks,
+              source: "manual",
+              offerId: order.offerId,
+            },
+            session.role,
+            actorLabel(session),
+            translate(get().lang, "audit.reason.mobileBooking", { reason: order.reason }),
+          );
+          return outcome.ok
+            ? {
+                ok: true,
+                bookingNumber: outcome.shipment.id,
+                loggerDeviceId: outcome.shipment.loggerDeviceId,
+                total: outcome.shipment.price?.total ?? offer.quote.total,
+              }
+            : outcome;
         },
 
         bookFromApi: (ack) => {

@@ -11,13 +11,14 @@ manipulationserkennbarer Audit Trail.
 
 ## Stand
 
-| Meilenstein | Inhalt                                                                            | Status |
-| ----------- | --------------------------------------------------------------------------------- | ------ |
-| M1          | Fundament, Stammdaten, Rollen (RBAC), Buchung, Schnittstellen, Audit Trail, Karte | fertig |
-| M2          | Multi-Leg-Routing, Haltezeit-Budget, Störungs-Engine, Re-Icing-Vorschläge         | fertig |
-| M3          | Live-Simulation, Telemetrie-Chart, Predictive Alerts, Demo-Trigger, Weltrouten    | fertig |
-| M3+         | Preisauskunft, Angebote wie auf einer Buchungsplattform, Kostentransparenz        | fertig |
-| M4          | GDP-Bericht (Druck/PDF), Freigabe/Quarantäne, Audit-Export, Cloud-Run-Deployment  | fertig |
+| Meilenstein | Inhalt                                                                              | Status |
+| ----------- | ----------------------------------------------------------------------------------- | ------ |
+| M1          | Fundament, Stammdaten, Rollen (RBAC), Buchung, Schnittstellen, Audit Trail, Karte   | fertig |
+| M2          | Multi-Leg-Routing, Haltezeit-Budget, Störungs-Engine, Re-Icing-Vorschläge           | fertig |
+| M3          | Live-Simulation, Telemetrie-Chart, Predictive Alerts, Demo-Trigger, Weltrouten      | fertig |
+| M3+         | Preisauskunft, Angebote wie auf einer Buchungsplattform, Kostentransparenz          | fertig |
+| M4          | GDP-Bericht (Druck/PDF), Freigabe/Quarantäne, Audit-Export, Cloud-Run-Deployment    | fertig |
+| App         | Handy-App: Touren buchen, Preise sehen, Tour über die Buchungsnummer live verfolgen | fertig |
 
 ## Start
 
@@ -135,6 +136,49 @@ Messwerte sind simuliert (vereinfachtes Wärmemodell), keine Daten realer Gerät
 Der Bericht ersetzt keine validierte Chargendokumentation: Die Messwerte sind simuliert, und eine
 elektronische Signatur nach 21 CFR Part 11 ist nicht umgesetzt (Unterschrift von Hand).
 
+## Handy-App
+
+Unter `/mobil` liegt eine eigene, schlanke Oberfläche für das Handy. Sie kann genau zwei Dinge:
+Touren **verfolgen** und Touren **buchen**. Navigation in die Leitstelle, Stammdaten, Audit Trail
+und Störungsmeldungen gibt es dort nicht.
+
+- **Verfolgen** – Buchungsnummer eingeben (z. B. `TP-2026-00003`; Leerzeichen und Kleinschreibung
+  werden toleriert) und die Tour live sehen: wo die Sendung gerade ist, voraussichtliche Zustellung
+  in Ortszeit des Empfängers, Verspätung gegenüber der Zusage, Zustand der Kühlkette mit letztem
+  Messwert, Karte mit Position und der Verlauf der Meilensteine.
+- **Buchen** – Organisation wählen, Studie und Abholzeit angeben, bis zu vier Angebote mit Weg,
+  Flügen, Zeiten, Haltezeit-Reserve und Nettopreis vergleichen (Preis im Detail aufklappbar) und
+  verbindlich buchen. Gebucht wird nur zum angezeigten Preis; hat er sich geändert, lehnt die
+  Leitstelle ab und die App zeigt die Angebote neu. Nach der Buchung führt ein Link direkt ins
+  Tracking; die Startseite listet die auf dem Gerät ausgelösten Buchungen mit Nummer und Preis.
+- **Was die Tracking-Ansicht nicht zeigt** – Wer nur die Buchungsnummer kennt, sieht weder Patient
+  noch Studie, Kit-Nummern, Organisationen, Preise, Logger-ID oder Audit-Einträge.
+- **Installieren** – Im Browser des Handys „Zum Startbildschirm hinzufügen“ wählen; die App öffnet
+  dann ohne Adressleiste. Es ist eine Web-App, keine App aus einem App-Store.
+
+So hängt die App mit der Leitstelle zusammen: Die Hauptanwendung (ein Browser mit geöffneter
+Leitstelle) ist das führende System. Sie meldet alle zwei Sekunden den Stand ihrer Sendungen an den
+Server und holt dort die Buchungsaufträge der App ab. Solange sie verbunden ist, zeigt das Handy
+ihren Stand („Live von der Leitstelle“), und eine Handy-Buchung erscheint sofort in der Leitstelle,
+mit Audit-Eintrag „Buchung über die Handy-App“. Ist keine Leitstelle verbunden, arbeitet das Handy
+mit den Demodaten des eigenen Geräts; Buchungen bleiben dann auf dem Gerät.
+
+Auf dem Handy ausprobieren (Rechner und Handy im selben WLAN):
+
+```bash
+npm run preview
+```
+
+Der Befehl baut die Anwendung und nennt die Adresse für das Handy, etwa
+`http://192.168.0.20:3000/mobil`. Auf dem Rechner bleibt die Leitstelle unter
+<http://localhost:3000> geöffnet. `npm run dev` eignet sich dafür nicht, weil der Entwicklungsserver
+nur den eigenen Rechner bedient. Über Cloud Run ist die App unter `<Dienst-URL>/mobil` erreichbar.
+
+Grenzen der Demo: Die Auswahl der Organisation ersetzt keine Anmeldung, die Schnittstellen der App
+sind offen, und Buchungsnummern sind fortlaufend und damit erratbar. Für den Produktivbetrieb
+gehören Anmeldung, eine Datenbank und ein nicht erratbarer Tracking-Code dazu (siehe
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)).
+
 ## Preise, Angebote und Kosten
 
 - **Anfragen und buchen wie auf einer Buchungsplattform** – Die Buchungsseite zeigt zu Studie,
@@ -164,6 +208,13 @@ der TSafe Logistics GmbH. Alle Beträge netto in Euro.
 | POST    | `/api/v1/bookings`                   | Buchungsauftrag aus IWRS oder SAP prüfen und bestätigen  |
 | POST    | `/api/v1/telemetry`                  | Webhook für Datenlogger-Messungen (optional HMAC-SHA256) |
 | GET     | `/api/v1/telemetry/{deviceId}?since` | Gepufferte Messungen eines Geräts abrufen (Pull)         |
+| PUT     | `/api/v1/tracking`                   | Leitstelle veröffentlicht den Stand ihrer Sendungen      |
+| GET     | `/api/v1/tracking`                   | Ob eine Leitstelle verbunden ist, und ihre Zeit          |
+| GET     | `/api/v1/tracking/{buchungsnummer}`  | Stand einer Tour für die Handy-App                       |
+| POST    | `/api/v1/app/orders`                 | Handy-App reicht einen Buchungsauftrag ein               |
+| GET     | `/api/v1/app/orders/{orderId}`       | Handy-App fragt das Ergebnis ab                          |
+| GET     | `/api/v1/app/orders`                 | Leitstelle holt offene Aufträge ab                       |
+| PUT     | `/api/v1/app/orders/{orderId}`       | Leitstelle meldet das Ergebnis                           |
 | GET     | `/api/v1/openapi`                    | OpenAPI-3.1-Beschreibung                                 |
 | GET     | `/api/health`                        | Betriebsstatus                                           |
 
@@ -199,9 +250,10 @@ src/
                  Preise und Angebote, Fortschritt, Telemetrie (Wärmemodell), Warnungen,
                  Simulation, Audit, Geo, Zeitzonen, SHA-256
   data/          Stammdaten, Demo-Flugplan, Demo-Tarif und vorab berechnete Straßenrouten
-  integrations/  Verträge und Validierung für Preisauskunft, IWRS/SAP-Buchung und Datenlogger,
-                 simulierter Logger, OpenAPI
-  server/        serverseitiger Telemetrie-Puffer
+  integrations/  Verträge und Validierung für Preisauskunft, IWRS/SAP-Buchung, Datenlogger,
+                 Tracking und Aufträge der Handy-App, simulierter Logger, OpenAPI
+  server/        Arbeitsspeicher des Servers: Telemetrie-Puffer, veröffentlichter Tracking-Stand,
+                 Auftragseingang der Handy-App
   store/         Zustand-Store (Persistenz im localStorage des Browsers), Simulationsuhr
   i18n/          Texte Deutsch/Englisch
   app/           Seiten und API-Routen (Next.js App Router)
@@ -247,9 +299,11 @@ Cloud Run, Cloud Build und Artifact Registry aktiviert.
 | `TPULSE_PUBLIC=1`            | Dienst ohne Anmeldung erreichbar; Standard ist Zugriff nur über IAM |
 | `TPULSE_WEBHOOK_SECRET_NAME` | Secret im Secret Manager für die HMAC-Prüfung der Logger-Webhooks   |
 
-Der Dienst läuft mit höchstens einer Instanz, weil der Telemetrie-Puffer im Arbeitsspeicher liegt.
-Sendungen, Buchungen und Audit Trail liegen weiterhin im Browser des jeweiligen Nutzers: Cloud Run
-liefert die Anwendung aus, ersetzt aber keine gemeinsame Datenbank.
+Der Dienst läuft mit höchstens einer Instanz, weil Telemetrie-Puffer, Tracking-Stand und
+Auftragseingang der Handy-App im Arbeitsspeicher liegen. Sendungen, Buchungen und Audit Trail
+liegen weiterhin im Browser der Leitstelle: Cloud Run liefert die Anwendung aus und vermittelt
+zwischen Leitstelle und Handy, ersetzt aber keine gemeinsame Datenbank. Damit ein Handy die App
+ohne Google-Anmeldung öffnen kann, muss der Dienst mit `TPULSE_PUBLIC=1` bereitgestellt sein.
 
 ## Datenquellen
 
