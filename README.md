@@ -1,2 +1,341 @@
-# T-Pulse
-Intelligent Cold-Chain &amp; Routing Engine
+# T°Pulse
+
+**Intelligent Cold-Chain & Routing Engine** – Demonstrator für GDP-konforme Pharmalogistik in
+klinischen Studien (IMP, API, Bioproben): Buchung, Multi-Leg-Kühlkette, Datenlogger-Anbindung und
+manipulationserkennbarer Audit Trail.
+
+> **Demonstrator mit simulierten Daten.** Sponsoren, CROs, Labore, Studien und Patienten sind
+> erfunden. Es besteht keine Verbindung zu Produktivsystemen (IWRS, SAP, Airlines, Zoll). Real sind
+> die Geodaten: Adresse und Koordinaten der TSafe-Zentrale, Flughäfen sowie die Straßenrouten zum
+> Frankfurter Flughafen (OpenStreetMap / OSRM).
+
+## Stand
+
+| Meilenstein | Inhalt                                                                              | Status |
+| ----------- | ----------------------------------------------------------------------------------- | ------ |
+| M1          | Fundament, Stammdaten, Rollen (RBAC), Buchung, Schnittstellen, Audit Trail, Karte   | fertig |
+| M2          | Multi-Leg-Routing, Haltezeit-Budget, Störungs-Engine, Re-Icing-Vorschläge           | fertig |
+| M3          | Live-Simulation, Telemetrie-Chart, Predictive Alerts, Demo-Trigger, Weltrouten      | fertig |
+| M3+         | Preisauskunft, Angebote wie auf einer Buchungsplattform, Kostentransparenz          | fertig |
+| M4          | GDP-Bericht (Druck/PDF), Freigabe/Quarantäne, Audit-Export, Cloud-Run-Deployment    | fertig |
+| App         | Handy-App: Touren buchen, Preise sehen, Tour über die Buchungsnummer live verfolgen | fertig |
+
+## Start
+
+Voraussetzung: Node.js 22.
+
+```bash
+npm ci
+```
+
+```bash
+npm run dev
+```
+
+Die App läuft dann unter <http://localhost:3000>. Oberfläche in Deutsch und Englisch (Umschalter im
+Header), Dark- und Light-Mode.
+
+## Prüfen
+
+```bash
+npm test
+```
+
+```bash
+npm run typecheck
+```
+
+```bash
+npm run lint
+```
+
+```bash
+npm run build
+```
+
+## Was M1 kann
+
+- **Rollenumschalter im Header** – Studienzentrum, Sponsor, Leitstelle. Die Sichtbarkeit wird über
+  eine Datenprojektion durchgesetzt (`src/engine/rbac.ts`), nicht nur über ausgeblendete Felder: Der
+  Klarname eines Patienten existiert nur in der Sicht des Studienzentrums; Sponsor und Leitstelle
+  sehen ausschließlich das Pseudonym.
+- **Stammdaten** – Studien mit Sponsor, CRO, Zentren, Zentrallabor und Relation; Verpackungstypen
+  (2–8 °C / 48 h und 72 h, Trockeneis −80 °C / 120 h); Datenlogger-Typen und Gerätepool.
+- **1-Klick-Buchung** – Studie wählen, alles Weitere wird aus den Stammdaten vorbelegt; der nächste
+  freie Datenlogger wird automatisch zugewiesen.
+- **Auto-Booking (SAP/IWRS API)** – sendet einen echten HTTP-Auftrag an `POST /api/v1/bookings` und
+  zeigt Anfrage und Antwort.
+- **Audit Trail** – nur anhängend, mit SHA-256-Hashkette und Pflichtbegründung; die Kettenprüfung
+  erkennt nachträgliche Änderungen.
+- **Karte** – TSafe-Zentrale (Am Kronberger Hang 3, 65824 Schwalbach am Taunus) mit vier realen
+  Straßenrouten zu CargoCity Süd und CargoCity Nord des Frankfurter Flughafens, dazu das weltweite
+  Netzwerk.
+
+## Was M2 kann
+
+- **Transportkette** – jede Buchung wird automatisch geplant: First Mile (Straße), Main Leg
+  (Exportabfertigung, Flüge, Umladung, Importabfertigung) und Last Mile (Straße), mit Soll und
+  Prognose je Schritt in Ortszeit. Die Abholung wird passend zum Flug gelegt, damit keine Haltezeit
+  am Boden verstreicht; zugestellt wird nur innerhalb der Warenannahme des Labors.
+- **Haltezeit-Budget** – die Haltezeit der Verpackung läuft ab Pack-out und beginnt nach einem
+  Re-Icing neu. Liegt die Reserve unter dem Sicherheitspuffer (10 %, mindestens 4 h), gilt die Kette
+  als gefährdet (gelb), bei Überschreitung oder verpasstem Anschluss als kritisch (rot).
+- **Störungs-Engine** – die Leitstelle meldet Stau, Flugverspätung, gestrichenen Flug oder
+  Zollbeschau. Die Engine bewertet die Kette sofort neu: Puffer fängt die Verspätung auf, oder der
+  Anschluss ist verpasst.
+- **Handlungsoptionen** – bei Gefährdung schlägt die Engine Alternativen vor: späterer Flug,
+  Umladung über einen Hub mit Re-Icing, Ausweichflughafen mit Road Feeder, Ausweichroute auf der
+  Straße (ab der TSafe-Zentrale auf den vermessenen Routen), Re-Icing am Zielflughafen. Wirksam wird
+  eine Option erst, wenn die Leitstelle sie mit Begründung bestätigt; das steht im Audit Trail.
+- **Routenkarte** – die Kette einer Sendung auf der Karte, umschaltbar auf First Mile, Main Leg und
+  Last Mile.
+
+Der Flugplan ist ein Demo-Flugplan: Relationen und Flugzeiten sind realistisch, Flugnummern und
+Abflugzeiten erfunden. Eine vollautomatische Flugumbuchung wird bewusst nicht simuliert.
+
+## Was M3 kann
+
+- **Simulationsuhr** – Leiste unter der Navigation: Start/Pause, 1×/2×/5×/10× (1× = eine simulierte
+  Minute je Sekunde), „+1 h“ und „Nächstes Ereignis“. Die Uhr ist die Systemzeit der Demo; Status,
+  Messwerte, Warnungen und Audit-Einträge tragen diese Zeit. Bei einer neuen Warnung hält sie an.
+- **Live-Tracking** – Meilenstein-Zeitstrahl (gebucht, abgeholt, Abflug, Umladung, Landung, Zoll
+  frei, zugestellt) mit Soll, Prognose und Verspätung; Position auf Routen- und Weltkarte.
+- **Live-Telemetrie** – Verlauf der Produkttemperatur mit GDP-Grenzen, darunter Umgebung, Licht
+  (Boxöffnung), Schock und Batterie; Fadenkreuz mit Messwerten, Tabelle, letzte Logger-Nachricht.
+  Im Flug puffert der Logger und liefert nach der Landung nach.
+- **Predictive Alerts** – Vorwarnung (gelb), sobald der Temperaturtrend eine Grenze vor der
+  Zustellung erreichen würde; Exkursion (rot) bei Verletzung. Dazu Haltezeit, verpasster Anschluss,
+  Boxöffnung, Schock und Batterie. Die Leitstelle quittiert mit Bewertung; das steht im Audit Trail.
+- **Demo-Störfälle** – Stau (+90 min), Standzeit auf dem Vorfeld (45 min bei 45 °C) und Zollbeschau
+  (+24 h) wirken auf Zeitplan und Wärmemodell. Umplanung und Re-Icing ändern nur, was noch vor der
+  Sendung liegt.
+- **Kundensicht** – Sponsor und Studienzentrum verfolgen ihre Sendungen live und nur lesend; ein
+  Zentrum sieht seine Abgänge und, als Empfänger von Prüfpräparaten, seine Zugänge.
+- **Weltweite Relationen** – sieben Demosendungen in unterschiedlichen Phasen, darunter São Paulo →
+  Miami (ohne Europa), Johannesburg → Singapur über Dubai, Singapur → Sydney und Frankfurt → Tokio.
+
+Messwerte sind simuliert (vereinfachtes Wärmemodell), keine Daten realer Geräte.
+
+## Was M4 kann
+
+- **GDP Temperature Excursion & Delivery Report** – je Sendung unter „GDP-Bericht“: Sendungs- und
+  Loggerdaten, Transportverlauf mit Soll und Ist, Temperaturkurve mit Grenzen, Minimum, Maximum,
+  Mittelwert und mittlerer kinetischer Temperatur (MKT), jede Exkursion mit Beginn, Dauer und
+  Extremwert, Warnungen mit Bewertung der Leitstelle, Haltezeit-Bilanz und Unterschriftsfelder.
+  Unterwegs als Zwischenbericht, nach der Zustellung als Abschlussbericht.
+- **Druck und PDF** – „Drucken / als PDF speichern“ erzeugt über den Browser ein A4-Dokument; der
+  Abruf steht im Audit Trail. Jeder Bericht trägt eine SHA-256-Prüfsumme über seinen Inhalt.
+- **Freigabe oder Quarantäne** – Nach der Zustellung bewertet T°Pulse die Messreihe (eingehalten,
+  Abweichung, Exkursion) und empfiehlt Freigabe, Prüfung oder Sperre. Die Qualitätssicherung des
+  Sponsors entscheidet mit Pflichtbegründung; die Leitstelle kann nur vorsorglich sperren. Eine
+  Freigabe gegen die Empfehlung ist möglich, wird aber im Audit Trail als solche gekennzeichnet.
+- **Audit-Export** – Der gefilterte Audit Trail lässt sich als CSV oder JSON herunterladen, samt
+  Hash und Vorgänger-Hash jedes Eintrags.
+- **Cloud Run** – `deploy/cloudrun.sh` baut das Image und stellt den Dienst bereit.
+
+Der Bericht ersetzt keine validierte Chargendokumentation: Die Messwerte sind simuliert, und eine
+elektronische Signatur nach 21 CFR Part 11 ist nicht umgesetzt (Unterschrift von Hand).
+
+## Handy-App
+
+Unter `/mobil` liegt eine eigene, schlanke Oberfläche für das Handy. Sie kann genau zwei Dinge:
+Touren **verfolgen** und Touren **buchen**. Navigation in die Leitstelle, Stammdaten, Audit Trail
+und Störungsmeldungen gibt es dort nicht.
+
+- **Verfolgen** – Buchungsnummer eingeben (z. B. `TP-2026-00003`; Leerzeichen und Kleinschreibung
+  werden toleriert) und die Tour live sehen: wo die Sendung gerade ist, voraussichtliche Zustellung
+  in Ortszeit des Empfängers, Verspätung gegenüber der Zusage, Zustand der Kühlkette mit letztem
+  Messwert, Karte mit Position und der Verlauf der Meilensteine.
+- **Buchen** – Organisation wählen, Studie und Abholzeit angeben, bis zu vier Angebote mit Weg,
+  Flügen, Zeiten, Haltezeit-Reserve und Nettopreis vergleichen (Preis im Detail aufklappbar) und
+  verbindlich buchen. Gebucht wird nur zum angezeigten Preis; hat er sich geändert, lehnt die
+  Leitstelle ab und die App zeigt die Angebote neu. Nach der Buchung führt ein Link direkt ins
+  Tracking; die Startseite listet die auf dem Gerät ausgelösten Buchungen mit Nummer und Preis.
+- **Was die Tracking-Ansicht nicht zeigt** – Wer nur die Buchungsnummer kennt, sieht weder Patient
+  noch Studie, Kit-Nummern, Organisationen, Preise, Logger-ID oder Audit-Einträge.
+- **Installieren** – Im Browser des Handys „Zum Startbildschirm hinzufügen“ wählen; die App öffnet
+  dann ohne Adressleiste. Es ist eine Web-App, keine App aus einem App-Store.
+
+So hängt die App mit der Leitstelle zusammen: Die Hauptanwendung (ein Browser mit geöffneter
+Leitstelle) ist das führende System. Sie meldet alle zwei Sekunden den Stand ihrer Sendungen an den
+Server und holt dort die Buchungsaufträge der App ab. Solange sie verbunden ist, zeigt das Handy
+ihren Stand („Live von der Leitstelle“), und eine Handy-Buchung erscheint sofort in der Leitstelle,
+mit Audit-Eintrag „Buchung über die Handy-App“. Ist keine Leitstelle verbunden, arbeitet das Handy
+mit den Demodaten des eigenen Geräts; Buchungen bleiben dann auf dem Gerät.
+
+Auf dem Handy ausprobieren (Rechner und Handy im selben WLAN):
+
+```bash
+npm run preview
+```
+
+Der Befehl baut die Anwendung und nennt die Adresse für das Handy, etwa
+`http://192.168.0.20:3000/mobil`. Auf dem Rechner bleibt die Leitstelle unter
+<http://localhost:3000> geöffnet. `npm run dev` eignet sich dafür nicht, weil der Entwicklungsserver
+nur den eigenen Rechner bedient. Über Cloud Run ist die App unter `<Dienst-URL>/mobil` erreichbar.
+
+Grenzen der Demo: Die Auswahl der Organisation ersetzt keine Anmeldung, die Schnittstellen der App
+sind offen, und Buchungsnummern sind fortlaufend und damit erratbar. Für den Produktivbetrieb
+gehören Anmeldung, eine Datenbank und ein nicht erratbarer Tracking-Code dazu (siehe
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)).
+
+## Preise, Angebote und Kosten
+
+- **Anfragen und buchen wie auf einer Buchungsplattform** – Die Buchungsseite zeigt zu Studie,
+  Versender und Abholzeit bis zu vier buchbare Transportketten: Empfehlung, schnellste und
+  günstigste Kette sowie spätere Abholungen, jeweils mit Weg, Flügen, Abhol- und Zustellzeit,
+  Haltezeit-Reserve und Nettopreis. Gebucht wird genau das gewählte Angebot zum angezeigten Preis.
+- **Preis im Detail** – Jede Position der Kalkulation entspricht einem Schritt der Kette oder einer
+  gebuchten Leistung: Verpackung, Datenlogger, Abholung, Exportabfertigung, Luftfracht je Flug,
+  Umladung, Re-Icing, Importverzollung, Zustellung, Überwachung; dazu Zuschläge für Express, Nacht,
+  Wochenende und Trockeneis (Gefahrgut).
+- **Kosten an der Sendung** – Die Karte „Kosten“ zeigt die gebuchte Kalkulation, die Mehr- oder
+  Minderkosten jeder Umplanung und den aktuellen Auftragswert. Handlungsoptionen der Engine nennen
+  ihre Kosten, bevor die Leitstelle entscheidet (z. B. Re-Icing +140 €, Umbuchung je Flug 80 €).
+- **Wer was sieht** – Studienzentrum und Sponsor sehen Preise und buchen für eigene Abgänge bzw.
+  eigene Studien. Einstandskosten und Deckungsbeitrag sieht nur die Leitstelle.
+- **Schnittstelle** – `POST /api/v1/quotes` liefert dieselben Angebote für Kundensysteme; die
+  Angebotsnummer kann als `offerId` im Buchungsauftrag mitgegeben werden.
+
+Der Tarif (`src/data/tariff.ts`, „DEMO-2026-1“) ist erfunden: keine Marktpreise und kein Angebot
+der TSafe Logistics GmbH. Alle Beträge netto in Euro.
+
+## Schnittstellen
+
+| Methode | Pfad                                 | Zweck                                                    |
+| ------- | ------------------------------------ | -------------------------------------------------------- |
+| POST    | `/api/v1/quotes`                     | Preisauskunft: buchbare Angebote mit Zeitplan und Preis  |
+| POST    | `/api/v1/bookings`                   | Buchungsauftrag aus IWRS oder SAP prüfen und bestätigen  |
+| POST    | `/api/v1/telemetry`                  | Webhook für Datenlogger-Messungen (optional HMAC-SHA256) |
+| GET     | `/api/v1/telemetry/{deviceId}?since` | Gepufferte Messungen eines Geräts abrufen (Pull)         |
+| PUT     | `/api/v1/tracking`                   | Leitstelle veröffentlicht den Stand ihrer Sendungen      |
+| GET     | `/api/v1/tracking`                   | Ob eine Leitstelle verbunden ist, und ihre Zeit          |
+| GET     | `/api/v1/tracking/{buchungsnummer}`  | Stand einer Tour für die Handy-App                       |
+| POST    | `/api/v1/app/orders`                 | Handy-App reicht einen Buchungsauftrag ein               |
+| GET     | `/api/v1/app/orders/{orderId}`       | Handy-App fragt das Ergebnis ab                          |
+| GET     | `/api/v1/app/orders`                 | Leitstelle holt offene Aufträge ab                       |
+| PUT     | `/api/v1/app/orders/{orderId}`       | Leitstelle meldet das Ergebnis                           |
+| GET     | `/api/v1/openapi`                    | OpenAPI-3.1-Beschreibung                                 |
+| GET     | `/api/health`                        | Betriebsstatus                                           |
+
+Ist die Umgebungsvariable `TPULSE_WEBHOOK_SECRET` gesetzt, verlangt der Telemetrie-Webhook den
+Header `X-TPulse-Signature: sha256=<hex>` (HMAC-SHA256 über den unveränderten Body). Ohne die
+Variable werden Messungen unsigniert angenommen – nur für die Demo gedacht.
+
+Die Demo rechnet in Simulationszeit. Die Buchungsmaske nennt dem Server ihre Uhr im Header
+`X-TPulse-Demo-Clock`, damit „abholbereit ab“ gegen dieselbe Zeit geprüft wird. Mit
+`TPULSE_DEMO_CLOCK=off` gilt allein die Serverzeit.
+
+Beispiel:
+
+```bash
+curl -X POST http://localhost:3000/api/v1/telemetry \
+  -H 'content-type: application/json' \
+  -d '{"deviceId":"RTC-240117","messageId":"m-1","sentAt":"2026-12-09T10:00:00Z","readings":[{"seq":1,"recordedAt":"2026-12-09T10:00:00Z","temperatureC":5.1}]}'
+```
+
+Preisauskunft:
+
+```bash
+curl -X POST http://localhost:3000/api/v1/quotes \
+  -H 'content-type: application/json' \
+  -d '{"protocol":"HLX-ONC-301","originCode":"DE-001","readyAt":"2027-01-12T08:00:00Z"}'
+```
+
+## Aufbau
+
+```
+src/
+  engine/        reine TypeScript-Logik ohne Framework: Typen, RBAC, Buchung, Routing, Störungen,
+                 Preise und Angebote, Fortschritt, Telemetrie (Wärmemodell), Warnungen,
+                 Simulation, Audit, Geo, Zeitzonen, SHA-256
+  data/          Stammdaten, Demo-Flugplan, Demo-Tarif und vorab berechnete Straßenrouten
+  integrations/  Verträge und Validierung für Preisauskunft, IWRS/SAP-Buchung, Datenlogger,
+                 Tracking und Aufträge der Handy-App, simulierter Logger, OpenAPI
+  server/        Arbeitsspeicher des Servers: Telemetrie-Puffer, veröffentlichter Tracking-Stand,
+                 Auftragseingang der Handy-App
+  store/         Zustand-Store (Persistenz im localStorage des Browsers), Simulationsuhr
+  i18n/          Texte Deutsch/Englisch
+  app/           Seiten und API-Routen (Next.js App Router)
+  components/    Oberfläche
+```
+
+Details, Modellannahmen und Grenzen: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Verhältnis zum Route-Optimizer
+
+T°Pulse ist ein eigenständiges Projekt in einem eigenen Repository. Es greift nicht auf das
+Repository `route-optimizer` zu und verändert dort nichts. Übernommen und nach TypeScript übertragen
+wurden bewährte Ansätze: Luftlinie × Umwegfaktor als Distanzschätzung, das Modell für Audit-Einträge
+und Rechte, die Design-Tokens und die Leaflet-Einbindung.
+
+## Container
+
+```bash
+docker build -t tpulse .
+```
+
+```bash
+docker run --rm -p 8080:8080 tpulse
+```
+
+Das Image lauscht auf `PORT` (Standard 8080).
+
+## Betrieb als Webapp (Google Cloud Run)
+
+T°Pulse läuft als **ein** Cloud-Run-Dienst (`tpulse`): Webapp, Handy-App und API. Die
+Bereitstellung geht wie beim Routenoptimierer mit einem Befehl, am einfachsten in der
+[Google Cloud Shell](https://shell.cloud.google.com) (dort ist `gcloud` schon angemeldet):
+
+```bash
+git clone https://github.com/ahmedinsamir43-lab/T-Pulse.git && cd T-Pulse
+```
+
+```bash
+PROJECT_ID=<ihre-projekt-id> ./deploy/cloudrun.sh
+```
+
+Das Skript
+
+1. aktiviert Cloud Run, Cloud Build und Artifact Registry,
+2. prüft, dass es keinen fremden Dienst überschreibt (siehe unten),
+3. baut das Image mit Cloud Build aus dem Dockerfile und stellt es in `europe-west3` (Frankfurt)
+   bereit: höchstens eine Instanz, keine dauerhaft laufende Instanz, also Kosten nur bei Nutzung,
+4. hält den Speicher klein (ältere Images von T°Pulse werden gelöscht),
+5. gibt die Adressen der Webapp und der Handy-App (`…/mobil`) aus.
+
+Aktualisieren nach Codeänderungen: `git pull`, dann das Skript erneut ausführen.
+
+**Das bestehende Projekt bleibt unberührt.** T°Pulse kann im selben Google-Cloud-Projekt wie der
+Routenoptimierer laufen. Das Skript legt nur den Dienst `tpulse` an, kennzeichnet ihn mit
+`app=tpulse` und bricht ab, falls es unter diesem Namen schon einen Dienst ohne diese
+Kennzeichnung gibt. Vorhandene Bereinigungsregeln für Container-Images lässt es unverändert,
+Secrets, Schlüssel, Firestore und andere Dienste fasst es nicht an.
+
+| Variable              | Wirkung                                                                |
+| --------------------- | ---------------------------------------------------------------------- |
+| `PROJECT_ID`          | Projekt-ID (Pflicht)                                                   |
+| `REGION`              | Region (Standard: `europe-west3`)                                      |
+| `SERVICE`             | Name des Dienstes (Standard: `tpulse`)                                 |
+| `PUBLIC`              | `true` (Standard): ohne Anmeldung erreichbar; `false`: nur mit IAM     |
+| `WEBHOOK_SECRET_NAME` | Vorhandenes Secret im Secret Manager für die HMAC-Prüfung der Webhooks |
+
+Standard ist ein öffentlich erreichbarer Dienst, damit Kunden und Handys die App ohne
+Google-Konto öffnen können. Die Anwendung hat keine eigene Anmeldung und zeigt nur simulierte
+Daten; für echte Daten gehört eine Anmeldung davor (`PUBLIC=false` sperrt den Dienst bis dahin).
+
+Bricht der Quell-Build mit einer Berechtigungsmeldung ab, benötigt das Standard-Dienstkonto
+`<Projektnummer>-compute@developer.gserviceaccount.com` die Rolle _Cloud Run Builder_; die Meldung
+von gcloud nennt die fehlende Rolle. Meldet das Skript, dass die Bereinigungsregel nicht gesetzt
+oder lesbar war, läuft der Dienst trotzdem; ältere Images lassen sich dann in der Console unter
+Artifact Registry → `cloud-run-source-deploy` löschen.
+
+Der Dienst läuft mit höchstens einer Instanz, weil Telemetrie-Puffer, Tracking-Stand und
+Auftragseingang der Handy-App im Arbeitsspeicher liegen. Sendungen, Buchungen und Audit Trail
+liegen weiterhin im Browser der Leitstelle: Cloud Run liefert die Anwendung aus und vermittelt
+zwischen Leitstelle und Handy, ersetzt aber keine gemeinsame Datenbank.
+
+## Datenquellen
+
+Kartenkacheln, Geokodierung und Straßenrouten: © OpenStreetMap-Mitwirkende (ODbL), Routing über
+OSRM. Die Fahrzeiten sind Free-Flow-Werte ohne Verkehrslage.
