@@ -356,11 +356,17 @@ Grenzen, die für den Produktivbetrieb zu schließen sind:
 
 ## Betrieb auf Cloud Run
 
-`scripts/deploy-cloud-run.sh` ruft `gcloud run deploy --source .` auf; Cloud Build baut das Image
-aus dem Dockerfile (Next.js `output: "standalone"`, Nutzer `node`, Port 8080). Der Dienst ist auf
-eine Instanz begrenzt, weil `server/` Logger-Nachrichten, Tracking-Stand und Auftragseingang im
-Arbeitsspeicher hält; ein Neustart leert sie. Ohne `TPULSE_PUBLIC=1` ist der Dienst nur mit IAM-Berechtigung
-erreichbar. Das Webhook-Geheimnis kommt aus dem Secret Manager, nicht aus dem Image.
+`deploy/cloudrun.sh` ruft `gcloud run deploy --source .` auf; Cloud Build baut das Image aus dem
+Dockerfile (Next.js `output: "standalone"`, Nutzer `node`, Port 8080). Der Dienst ist auf eine
+Instanz begrenzt, weil `server/` Logger-Nachrichten, Tracking-Stand und Auftragseingang im
+Arbeitsspeicher hält; ein Neustart leert sie. Standard ist ein öffentlich erreichbarer Dienst
+(`PUBLIC=false` beschränkt ihn auf IAM). Das Webhook-Geheimnis kommt aus dem Secret Manager, nicht
+aus dem Image.
+
+Das Skript ändert im Projekt nur den eigenen Dienst: Es kennzeichnet ihn mit `app=tpulse` und
+bricht ab, wenn unter dem Namen ein Dienst ohne diese Kennzeichnung besteht. Bereinigungsregeln
+im gemeinsamen Repository `cloud-run-source-deploy` setzt es nur, wenn dort noch keine stehen, und
+dann beschränkt auf die Images von T°Pulse.
 
 ## Bewusst nicht umgesetzt
 

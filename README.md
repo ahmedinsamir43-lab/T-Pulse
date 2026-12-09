@@ -131,7 +131,7 @@ Messwerte sind simuliert (vereinfachtes Wärmemodell), keine Daten realer Gerät
   Freigabe gegen die Empfehlung ist möglich, wird aber im Audit Trail als solche gekennzeichnet.
 - **Audit-Export** – Der gefilterte Audit Trail lässt sich als CSV oder JSON herunterladen, samt
   Hash und Vorgänger-Hash jedes Eintrags.
-- **Cloud Run** – `scripts/deploy-cloud-run.sh` baut das Image und stellt den Dienst bereit.
+- **Cloud Run** – `deploy/cloudrun.sh` baut das Image und stellt den Dienst bereit.
 
 Der Bericht ersetzt keine validierte Chargendokumentation: Die Messwerte sind simuliert, und eine
 elektronische Signatur nach 21 CFR Part 11 ist nicht umgesetzt (Unterschrift von Hand).
@@ -281,29 +281,59 @@ docker run --rm -p 8080:8080 tpulse
 
 Das Image lauscht auf `PORT` (Standard 8080).
 
-## Cloud Run
+## Betrieb als Webapp (Google Cloud Run)
+
+T°Pulse läuft als **ein** Cloud-Run-Dienst (`tpulse`): Webapp, Handy-App und API. Die
+Bereitstellung geht wie beim Routenoptimierer mit einem Befehl, am einfachsten in der
+[Google Cloud Shell](https://shell.cloud.google.com) (dort ist `gcloud` schon angemeldet):
 
 ```bash
-GCP_PROJECT=<projekt-id> ./scripts/deploy-cloud-run.sh
+git clone https://github.com/ahmedinsamir43-lab/T-Pulse.git && cd T-Pulse
 ```
 
-Das Skript baut das Image mit Cloud Build aus dem Dockerfile und stellt es in `europe-west3`
-(Frankfurt) als Dienst `tpulse` bereit. Voraussetzung: `gcloud` ist angemeldet, im Projekt sind
-Cloud Run, Cloud Build und Artifact Registry aktiviert.
+```bash
+PROJECT_ID=<ihre-projekt-id> ./deploy/cloudrun.sh
+```
 
-| Variable                     | Wirkung                                                             |
-| ---------------------------- | ------------------------------------------------------------------- |
-| `GCP_PROJECT`                | Projekt-ID (Standard: aktives gcloud-Projekt)                       |
-| `GCP_REGION`                 | Region (Standard: `europe-west3`)                                   |
-| `TPULSE_SERVICE`             | Name des Dienstes (Standard: `tpulse`)                              |
-| `TPULSE_PUBLIC=1`            | Dienst ohne Anmeldung erreichbar; Standard ist Zugriff nur über IAM |
-| `TPULSE_WEBHOOK_SECRET_NAME` | Secret im Secret Manager für die HMAC-Prüfung der Logger-Webhooks   |
+Das Skript
+
+1. aktiviert Cloud Run, Cloud Build und Artifact Registry,
+2. prüft, dass es keinen fremden Dienst überschreibt (siehe unten),
+3. baut das Image mit Cloud Build aus dem Dockerfile und stellt es in `europe-west3` (Frankfurt)
+   bereit: höchstens eine Instanz, keine dauerhaft laufende Instanz, also Kosten nur bei Nutzung,
+4. hält den Speicher klein (ältere Images von T°Pulse werden gelöscht),
+5. gibt die Adressen der Webapp und der Handy-App (`…/mobil`) aus.
+
+Aktualisieren nach Codeänderungen: `git pull`, dann das Skript erneut ausführen.
+
+**Das bestehende Projekt bleibt unberührt.** T°Pulse kann im selben Google-Cloud-Projekt wie der
+Routenoptimierer laufen. Das Skript legt nur den Dienst `tpulse` an, kennzeichnet ihn mit
+`app=tpulse` und bricht ab, falls es unter diesem Namen schon einen Dienst ohne diese
+Kennzeichnung gibt. Vorhandene Bereinigungsregeln für Container-Images lässt es unverändert,
+Secrets, Schlüssel, Firestore und andere Dienste fasst es nicht an.
+
+| Variable              | Wirkung                                                                |
+| --------------------- | ---------------------------------------------------------------------- |
+| `PROJECT_ID`          | Projekt-ID (Pflicht)                                                   |
+| `REGION`              | Region (Standard: `europe-west3`)                                      |
+| `SERVICE`             | Name des Dienstes (Standard: `tpulse`)                                 |
+| `PUBLIC`              | `true` (Standard): ohne Anmeldung erreichbar; `false`: nur mit IAM     |
+| `WEBHOOK_SECRET_NAME` | Vorhandenes Secret im Secret Manager für die HMAC-Prüfung der Webhooks |
+
+Standard ist ein öffentlich erreichbarer Dienst, damit Kunden und Handys die App ohne
+Google-Konto öffnen können. Die Anwendung hat keine eigene Anmeldung und zeigt nur simulierte
+Daten; für echte Daten gehört eine Anmeldung davor (`PUBLIC=false` sperrt den Dienst bis dahin).
+
+Bricht der Quell-Build mit einer Berechtigungsmeldung ab, benötigt das Standard-Dienstkonto
+`<Projektnummer>-compute@developer.gserviceaccount.com` die Rolle _Cloud Run Builder_; die Meldung
+von gcloud nennt die fehlende Rolle. Meldet das Skript, dass die Bereinigungsregel nicht gesetzt
+oder lesbar war, läuft der Dienst trotzdem; ältere Images lassen sich dann in der Console unter
+Artifact Registry → `cloud-run-source-deploy` löschen.
 
 Der Dienst läuft mit höchstens einer Instanz, weil Telemetrie-Puffer, Tracking-Stand und
 Auftragseingang der Handy-App im Arbeitsspeicher liegen. Sendungen, Buchungen und Audit Trail
 liegen weiterhin im Browser der Leitstelle: Cloud Run liefert die Anwendung aus und vermittelt
-zwischen Leitstelle und Handy, ersetzt aber keine gemeinsame Datenbank. Damit ein Handy die App
-ohne Google-Anmeldung öffnen kann, muss der Dienst mit `TPULSE_PUBLIC=1` bereitgestellt sein.
+zwischen Leitstelle und Handy, ersetzt aber keine gemeinsame Datenbank.
 
 ## Datenquellen
 
