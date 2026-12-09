@@ -80,6 +80,61 @@ Neustart verloren und wird zwischen mehreren Cloud-Run-Instanzen nicht geteilt.
 - Übrige Straßenstrecken: Luftlinie (Haversine) × Umwegfaktor 1,3 (`src/engine/geo.ts`).
 - Flugstrecken: Großkreis.
 
+## Routing und Haltezeit
+
+`src/engine/routing.ts` bewertet eine Transportkette in einem Vorwärtsdurchlauf (`evaluate`):
+
+1. **First Mile:** Abholung → Abflughafen. Ab der TSafe-Zentrale auf der vermessenen Route
+   (Fahrzeit ohne Verkehr × 1,25 + 10 min Übergabe), sonst Luftlinie × 1,3 mit Geschwindigkeit nach
+   Entfernungsklasse (35, 60 oder 75 km/h).
+2. **Main Leg:** Exportabfertigung bis zum Abflug, Flüge, Umladung am Hub, Importabfertigung. Die
+   Mindestzeiten je Flughafen stehen in den Stammdaten. Flüge sind feste Termine: Eine Verspätung
+   davor wird vom Puffer aufgefangen, oder der Anschluss ist verpasst; dahinter bleibt die Prognose
+   offen, bis die Leitstelle umplant.
+3. **Last Mile:** Zielflughafen → Empfänger; Zustellung nur innerhalb der Warenannahme.
+
+Der Durchlauf läuft zweimal: ohne Störungen (Soll) und mit den gemeldeten Störungen (Prognose).
+Gespeichert wird nur der Planungsstand (`RouteState`: Weg, Abholzeit, Version); der Zeitplan wird
+daraus berechnet und kann nicht veralten.
+
+**Haltezeit.** Die qualifizierte Haltezeit läuft ab Pack-out bei der Abholung. Ein Re-Icing beendet
+den Abschnitt und startet einen neuen. Maßgeblich ist die kleinste Reserve über alle Abschnitte:
+
+| Reserve                 | Bewertung            |
+| ----------------------- | -------------------- |
+| ≥ Sicherheitspuffer     | im Plan (grün)       |
+| 0 bis Sicherheitspuffer | gefährdet (gelb)     |
+| negativ                 | überschritten (rot)  |
+| Anschluss verpasst      | Prognose offen (rot) |
+
+Sicherheitspuffer: 10 % der Haltezeit, mindestens 4 h.
+
+**Erstplanung** (`planInitial`). Gesucht wird über den Flugplan, direkt oder mit einer Umladung.
+Die Abholung wird passend zum ersten Flug gelegt (Abflug − Exportabfertigung − Fahrzeit − 30 min),
+frühestens zum gebuchten Zeitpunkt. Gewählt wird die früheste sichere Zustellung ohne Re-Icing; bei
+Gleichstand die Kette mit der kürzesten Zeit unterwegs.
+
+**Umplanung** (`proposeOptions`). Alles vor der frühesten Störung gilt als geschehen und bleibt
+unverändert (Abholzeit, geflogene Flüge, passierte Re-Icing-Stationen). Dahinter sucht die Engine
+andere Flüge, Wege über einen Hub, Ausweichflughäfen mit Road Feeder, eine andere vermessene
+Straßenroute und Re-Icing an Stationen mit dieser Fähigkeit. Re-Icing wird nur angeboten, wo die
+Kette ohne es nicht sicher ist. Je Maßnahmenart bleibt die beste Option; Optionen, die eine
+einfachere nicht übertreffen, entfallen. Reihenfolge: sicher vor riskant, früh vor spät, große
+Reserve vor kleiner. Die Vorschläge sind deterministisch; bei der Übernahme berechnet der Store sie
+erneut und prüft die gewählte Option.
+
+**Vereinfachungen.**
+
+- Der Flugplan (`src/data/flights.ts`) ist erfunden und verkehrt täglich; Kapazität, Buchungsschluss
+  je Airline und Embargos sind nicht abgebildet.
+- Re-Icing an Abflughafen und Hub läuft vor der Abfertigung und verlängert die Bodenzeit; am
+  Zielflughafen läuft es unter Zollaufsicht parallel zur Importabfertigung.
+- Die Haltezeit wird als feste Dauer gerechnet. Der Einfluss der Umgebungstemperatur (Vorfeld,
+  Sommerprofil) folgt mit dem thermischen Modell in M3.
+- Ohne Simulationsuhr gilt eine gemeldete Störung als bekannt, sobald sie gemeldet ist. Bei einem
+  gestrichenen oder verspäteten ersten Flug darf die Abholung deshalb verschoben werden.
+- Warenannahme täglich im selben Fenster; Wochenenden und Feiertage sind nicht abgebildet.
+
 ## Herkunft übernommener Logik
 
 Aus dem Projekt `route-optimizer` wurden Ansätze übernommen und nach TypeScript übertragen; es wird
@@ -93,11 +148,14 @@ kein Code von dort importiert oder zur Laufzeit aufgerufen.
 | `app/globals.css`  | Design-Tokens über CSS-Variablen           |
 | `components/map/*` | Leaflet-Einbindung mit dynamischem Import  |
 
-## Ausblick auf M2 bis M4 (geplante Modellannahmen)
+## Ausblick auf M3 und M4 (geplante Modellannahmen)
 
-- Fiktiver Flugplan auf realen Relationen; keine Anbindung an Airline-Systeme.
+- Simulationsuhr mit Wiedergabe (1× = eine simulierte Minute je Sekunde) und Meilenstein-Zeitstrahl.
 - Vereinfachtes thermisches Modell (Newtonsche Abkühlung plus Kühlmittelreserve), reproduzierbar
-  über einen festen Startwert.
-- Umroutung und Re-Icing als **Vorschlag** der Engine, den die Leitstelle mit Begründung bestätigt.
-  Eine vollautomatische Flugumbuchung wird bewusst nicht simuliert, weil sie in der Praxis an
-  Kapazitätsbestätigung, Frachtbrief (AWB), Zollvoranmeldung und Gefahrgutannahme (Trockeneis, UN 1845) gebunden ist.
+  über einen festen Startwert; Telemetrie über den vorhandenen Logger-Vertrag.
+- Prädiktive Warnung aus dem Temperaturtrend gegen die erwartete Ankunft.
+- Umroutung und Re-Icing bleiben **Vorschläge** der Engine, die die Leitstelle mit Begründung
+  bestätigt. Eine vollautomatische Flugumbuchung wird bewusst nicht simuliert, weil sie in der
+  Praxis an Kapazitätsbestätigung, Frachtbrief (AWB), Zollvoranmeldung und Gefahrgutannahme
+  (Trockeneis, UN 1845) gebunden ist.
+- GDP-Bericht als Druckansicht, Deployment-Skript für Cloud Run.

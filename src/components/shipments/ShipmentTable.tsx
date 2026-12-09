@@ -6,10 +6,11 @@ import Link from "next/link";
 import { Pill } from "@/components/ui/Pill";
 import { getNode, getOrg, orgNode } from "@/data/network";
 import { getStudy } from "@/data/studies";
+import { planOf, routeSummary } from "@/engine/routing";
 import type { Shipment } from "@/engine/types";
 import { useT } from "@/i18n/useT";
-import { formatDateTime, formatTempRange } from "@/lib/format";
-import { SOURCE_KEY, STATUS_KEY, STATUS_TONE, tempTone } from "@/lib/labels";
+import { formatDateTime, formatDuration, formatLocal, formatTempRange } from "@/lib/format";
+import { RISK_KEY, RISK_TONE, SOURCE_KEY, STATUS_KEY, STATUS_TONE, tempTone } from "@/lib/labels";
 
 export function laneText(shipment: Shipment): string {
   const study = getStudy(shipment.studyId);
@@ -34,14 +35,15 @@ export function ShipmentTable({ shipments }: { shipments: Shipment[] }) {
   const cell = "px-4 py-3 align-top text-sm";
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[1080px] border-collapse">
+      <table className="w-full min-w-[1180px] border-collapse">
         <thead>
           <tr className="border-b border-line">
             <th className={head}>{t("shipments.col.id")}</th>
             <th className={head}>{t("shipments.col.study")}</th>
             <th className={head}>{t("shipments.col.lane")}</th>
             <th className={head}>{t("shipments.col.temp")}</th>
-            <th className={head}>{t("shipments.col.ready")}</th>
+            <th className={head}>{t("shipments.col.schedule")}</th>
+            <th className={head}>{t("shipments.col.chain")}</th>
             <th className={head}>{t("shipments.col.logger")}</th>
             <th className={head}>{t("shipments.col.subject")}</th>
             <th className={head}>{t("shipments.col.status")}</th>
@@ -52,7 +54,10 @@ export function ShipmentTable({ shipments }: { shipments: Shipment[] }) {
           {shipments.map((shipment) => {
             const study = getStudy(shipment.studyId);
             const originTz = orgNode(shipment.originOrgId)?.tz;
+            const destTz = orgNode(shipment.destOrgId)?.tz;
             const frozen = shipment.maxC < 0;
+            const open = shipment.status === "booked" || shipment.status === "in_transit";
+            const plan = planOf(shipment);
             return (
               <tr
                 key={shipment.id}
@@ -75,7 +80,11 @@ export function ShipmentTable({ shipments }: { shipments: Shipment[] }) {
                     {getOrg(study.sponsorId).name}
                   </span>
                 </td>
-                <td className={`${cell} whitespace-nowrap text-fg-muted`}>{laneText(shipment)}</td>
+                <td className={`${cell} min-w-[13rem] text-fg-muted`}>
+                  {plan
+                    ? routeSummary(shipment, plan.itinerary, t("route.step.reicing"))
+                    : laneText(shipment)}
+                </td>
                 <td className={cell}>
                   <Pill
                     tone={tempTone(shipment.maxC)}
@@ -93,8 +102,35 @@ export function ShipmentTable({ shipments }: { shipments: Shipment[] }) {
                     {t("shipments.holdTime", { hours: shipment.holdTimeH })}
                   </span>
                 </td>
-                <td className={`${cell} whitespace-nowrap text-fg-muted`}>
-                  {formatDateTime(shipment.readyAt, lang, originTz)}
+                <td className={`${cell} whitespace-nowrap font-mono text-[13px] text-fg-muted`}>
+                  {plan ? (
+                    <>
+                      <span className="block">{formatLocal(plan.pickupAt, lang, originTz)}</span>
+                      <span className="mt-1 block text-fg">
+                        → {plan.eta ? formatLocal(plan.eta, lang, destTz) : t("shipments.etaOpen")}
+                      </span>
+                    </>
+                  ) : (
+                    formatDateTime(shipment.readyAt, lang, originTz)
+                  )}
+                </td>
+                <td className={cell}>
+                  {plan && open ? (
+                    <>
+                      <Pill tone={RISK_TONE[plan.risk]}>{t(RISK_KEY[plan.risk])}</Pill>
+                      {plan.holdMarginMin !== null && (
+                        <span className="mt-1 block whitespace-nowrap text-xs text-fg-subtle">
+                          {t("shipments.margin", {
+                            duration: formatDuration(plan.holdMarginMin, lang),
+                          })}
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <span className="text-xs text-fg-subtle">
+                      {plan ? "–" : t("shipments.unplanned")}
+                    </span>
+                  )}
                 </td>
                 <td className={`${cell} whitespace-nowrap font-mono text-[13px] text-fg-muted`}>
                   {shipment.loggerDeviceId}

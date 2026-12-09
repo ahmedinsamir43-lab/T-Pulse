@@ -1,5 +1,15 @@
 import type { Tone } from "@/components/ui/Pill";
-import type { AuditAction, BookingSource, NodeKind, Role, ShipmentStatus } from "@/engine/types";
+import type {
+  AuditAction,
+  BookingSource,
+  DisruptionKind,
+  NodeKind,
+  PlanRisk,
+  ProposalTag,
+  Role,
+  ShipmentStatus,
+  Stage,
+} from "@/engine/types";
 import type { TKey } from "@/i18n";
 
 export const STATUS_KEY: Record<ShipmentStatus, TKey> = {
@@ -40,6 +50,10 @@ export const ACTION_KEY: Record<AuditAction, TKey> = {
   "shipment.book_api": "action.shipment.book_api",
   "shipment.cancel": "action.shipment.cancel",
   "logger.assign": "action.logger.assign",
+  "route.plan": "action.route.plan",
+  "route.reroute": "action.route.reroute",
+  "disruption.report": "action.disruption.report",
+  "disruption.clear": "action.disruption.clear",
   "demo.seed": "action.demo.seed",
 };
 
@@ -55,3 +69,40 @@ export const NODE_KIND_KEY: Record<NodeKind, TKey> = {
 export function tempTone(maxC: number): Tone {
   return maxC < 0 ? "cold" : "accent";
 }
+
+export const RISK_KEY: Record<PlanRisk, TKey> = {
+  ok: "risk.ok",
+  at_risk: "risk.at_risk",
+  breach: "risk.breach",
+  missed: "risk.missed",
+};
+
+/** Ampel der Kühlkette: grün im Plan, gelb Warnung, rot Haltezeit oder Anschluss verloren. */
+export const RISK_TONE: Record<PlanRisk, Tone> = {
+  ok: "good",
+  at_risk: "warn",
+  breach: "bad",
+  missed: "bad",
+};
+
+export const STAGE_KEY: Record<Stage, TKey> = {
+  first_mile: "route.stage.first_mile",
+  main_leg: "route.stage.main_leg",
+  last_mile: "route.stage.last_mile",
+};
+
+export const DISRUPTION_KEY: Record<DisruptionKind, TKey> = {
+  traffic: "disruption.kind.traffic",
+  customs_hold: "disruption.kind.customs_hold",
+  flight_delay: "disruption.kind.flight_delay",
+  flight_cancelled: "disruption.kind.flight_cancelled",
+};
+
+export const TAG_KEY: Record<ProposalTag, TKey> = {
+  alt_road: "proposal.tag.alt_road",
+  next_flight: "proposal.tag.next_flight",
+  reroute: "proposal.tag.reroute",
+  alt_airport: "proposal.tag.alt_airport",
+  reicing: "proposal.tag.reicing",
+  later_pickup: "proposal.tag.later_pickup",
+};

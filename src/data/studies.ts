@@ -24,7 +24,7 @@ export const STUDIES: Study[] = [
     },
     packagingId: "pkg-2-8-48",
     loggerTypeId: "log-rt-cell",
-    lane: { originAirportId: "ber", destAirportId: "bos" },
+    lane: { originAirportId: "ber", destAirportId: "bos", altDestAirportIds: ["jfk"] },
     bookingSystem: "IWRS",
     subjectBased: true,
   },

@@ -9,28 +9,10 @@ import { HQ_ROUTES } from "@/data/hqRoutes";
 import { getNode, NODES, orgNode } from "@/data/network";
 import { STUDIES } from "@/data/studies";
 import { greatCircle } from "@/engine/geo";
-import type { NetworkNode, NodeKind } from "@/engine/types";
+
+import { ATTRIBUTION, escapeHtml, type Leaflet, nodeIcon, nodeTooltip, TILE_URL } from "./leaflet";
 
 export type MapView = "rheinMain" | "world";
-
-const TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
-const ATTRIBUTION =
-  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · Routing: OSRM';
-
-const KIND_COLOR: Record<NodeKind, string> = {
-  hq: "var(--accent)",
-  site: "var(--good)",
-  airport: "var(--cold)",
-  lab: "var(--violet)",
-  depot: "var(--warn)",
-};
-const KIND_GLYPH: Record<NodeKind, string> = {
-  hq: "T°",
-  site: "S",
-  airport: "✈",
-  lab: "L",
-  depot: "D",
-};
 
 /** Farbe je Route; durchgezogen = Standardroute, gestrichelt = Alternative. */
 export const ROUTE_STYLE: Record<string, { color: string; dash?: string }> = {
@@ -41,17 +23,6 @@ export const ROUTE_STYLE: Record<string, { color: string; dash?: string }> = {
 };
 
 const RHEIN_MAIN_NODES = new Set(["tsafe-hq", "fra-ccs", "fra-lcc", "site-ukf"]);
-
-function escapeHtml(text: string): string {
-  return text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
-}
-
-function tooltip(node: NetworkNode): string {
-  const lines = [`<strong>${escapeHtml(node.name)}</strong>`];
-  if (node.address) lines.push(escapeHtml(node.address));
-  else lines.push(escapeHtml(`${node.city}, ${node.country}`));
-  return lines.join("<br/>");
-}
 
 /**
  * Netzwerkkarte: TSafe-Zentrale, Standorte, Flughäfen, Labore, Straßenrouten von der
@@ -72,7 +43,7 @@ export function NetworkMap({
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<LeafletMap | null>(null);
   const layerRef = useRef<LayerGroup | null>(null);
-  const leafletRef = useRef<typeof import("leaflet") | null>(null);
+  const leafletRef = useRef<Leaflet | null>(null);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -185,23 +156,9 @@ export function NetworkMap({
     for (const node of NODES) {
       if (view === "rheinMain" && !RHEIN_MAIN_NODES.has(node.id)) continue;
       const isHq = node.kind === "hq";
-      const glyph =
-        node.kind === "airport" && view === "world" ? (node.iata ?? "✈") : KIND_GLYPH[node.kind];
-      const icon = isHq
-        ? L.divIcon({
-            className: "",
-            html: `<div class="tp-marker tp-marker-hq" style="height:26px;width:max-content;transform:translateX(-50%)">${escapeHtml(hqLabel)}</div>`,
-            iconSize: [0, 26],
-            iconAnchor: [0, 13],
-          })
-        : L.divIcon({
-            className: "",
-            html: `<div class="tp-marker" style="width:${glyph.length > 1 ? 34 : 24}px;height:24px;background:${KIND_COLOR[node.kind]}">${escapeHtml(glyph)}</div>`,
-            iconSize: [glyph.length > 1 ? 34 : 24, 24],
-            iconAnchor: [glyph.length > 1 ? 17 : 12, 12],
-          });
+      const icon = nodeIcon(L, node, { hqLabel, showIata: view === "world" });
       L.marker([node.lat, node.lng], { icon, zIndexOffset: isHq ? 1000 : 0, keyboard: false })
-        .bindTooltip(tooltip(node), { direction: "top", offset: [0, -12] })
+        .bindTooltip(nodeTooltip(node), { direction: "top", offset: [0, -12] })
         .addTo(layer);
     }
   }, [ready, view, activeRouteId, hqLabel]);

@@ -71,7 +71,7 @@ export const NODES: NetworkNode[] = [
     lng: 8.5631083,
     tz: "Europe/Berlin",
     capabilities: ["customs", "pharma_hub", "reicing"],
-    handling: { exportMin: 120, importMin: 150, reicingMin: 90 },
+    handling: { exportMin: 120, importMin: 150, transferMin: 150, reicingMin: 90 },
   },
   {
     id: "fra-lcc",
@@ -97,8 +97,8 @@ export const NODES: NetworkNode[] = [
     lat: 42.3656,
     lng: -71.0096,
     tz: "America/New_York",
-    capabilities: ["customs"],
-    handling: { exportMin: 150, importMin: 210 },
+    capabilities: ["customs", "reicing"],
+    handling: { exportMin: 150, importMin: 210, reicingMin: 120 },
   },
   {
     id: "jfk",
@@ -111,7 +111,7 @@ export const NODES: NetworkNode[] = [
     lng: -73.7781,
     tz: "America/New_York",
     capabilities: ["customs", "pharma_hub", "reicing"],
-    handling: { exportMin: 150, importMin: 240, reicingMin: 120 },
+    handling: { exportMin: 150, importMin: 240, transferMin: 180, reicingMin: 120 },
   },
   {
     id: "dxb",
@@ -124,7 +124,7 @@ export const NODES: NetworkNode[] = [
     lng: 55.3657,
     tz: "Asia/Dubai",
     capabilities: ["customs", "pharma_hub", "reicing"],
-    handling: { exportMin: 120, importMin: 150, reicingMin: 90 },
+    handling: { exportMin: 120, importMin: 150, transferMin: 150, reicingMin: 90 },
   },
   {
     id: "sin",
@@ -150,6 +150,7 @@ export const NODES: NetworkNode[] = [
     lng: -71.0868,
     tz: "America/New_York",
     capabilities: [],
+    receiving: { open: "07:00", close: "19:00" },
   },
   {
     id: "lab-princeton",
@@ -162,6 +163,7 @@ export const NODES: NetworkNode[] = [
     lng: -74.6514,
     tz: "America/New_York",
     capabilities: [],
+    receiving: { open: "07:00", close: "19:00" },
   },
   {
     id: "lab-singapore",
@@ -174,6 +176,7 @@ export const NODES: NetworkNode[] = [
     lng: 103.7917,
     tz: "Asia/Singapore",
     capabilities: [],
+    receiving: { open: "07:00", close: "19:00" },
   },
 ];
 

@@ -1,14 +1,23 @@
 "use client";
 
-import { ClipboardPlus, Cpu, PackageOpen, PlugZap, Snowflake, Thermometer } from "lucide-react";
+import {
+  ClipboardPlus,
+  Cpu,
+  PackageOpen,
+  ShieldAlert,
+  ShieldCheck,
+  Snowflake,
+  Thermometer,
+} from "lucide-react";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
 
 import { NetworkPanel } from "@/components/map/NetworkPanel";
 import { ShipmentTable } from "@/components/shipments/ShipmentTable";
 import { Card } from "@/components/ui/Card";
 import { LOGGER_DEVICES } from "@/data/equipment";
 import { can } from "@/engine/rbac";
+import { planOf } from "@/engine/routing";
 import { useT } from "@/i18n/useT";
 import { useApp } from "@/store";
 import { useVisibleShipments } from "@/store/selectors";
@@ -45,7 +54,15 @@ export default function ControlTowerPage() {
   const open = shipments.filter((s) => s.status === "booked" || s.status === "in_transit");
   const chilled = open.filter((s) => s.maxC >= 0).length;
   const frozen = open.filter((s) => s.maxC < 0).length;
-  const viaApi = shipments.filter((s) => s.source !== "manual").length;
+  const atRisk = useMemo(
+    () =>
+      shipments.filter((s) => {
+        if (s.status !== "booked" && s.status !== "in_transit") return false;
+        const plan = planOf(s);
+        return plan !== undefined && plan.risk !== "ok";
+      }).length,
+    [shipments],
+  );
   const devicesInUse = new Set(
     allShipments
       .filter((s) => s.status === "booked" || s.status === "in_transit")
@@ -89,10 +106,16 @@ export default function ControlTowerPage() {
           icon={<Snowflake className="h-4 w-4 text-cold-text" aria-hidden />}
         />
         <Kpi
-          label={t("kpi.api")}
-          value={viaApi}
-          hint={t("kpi.apiHint", { total: shipments.length })}
-          icon={<PlugZap className="h-4 w-4 text-violet-text" aria-hidden />}
+          label={t("kpi.atRisk")}
+          value={atRisk}
+          hint={t(atRisk > 0 ? "kpi.atRiskHint" : "kpi.atRiskNone")}
+          icon={
+            atRisk > 0 ? (
+              <ShieldAlert className="h-4 w-4 text-warn-text" aria-hidden />
+            ) : (
+              <ShieldCheck className="h-4 w-4 text-good-text" aria-hidden />
+            )
+          }
         />
         {can(role, "network.view_all") ? (
           <Kpi

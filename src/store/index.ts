@@ -8,6 +8,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
+import { getService } from "@/data/flights";
 import { DEMO_SUBJECTS, getStudy } from "@/data/studies";
 import { appendAudit, type AuditInput } from "@/engine/audit";
 import {
@@ -16,8 +17,17 @@ import {
   type BookingError,
   type BookingInput,
 } from "@/engine/booking";
+import { createDisruption, type DisruptionPreset } from "@/engine/disruptions";
 import { actorLabel, can } from "@/engine/rbac";
-import type { AuditEntry, Lang, Role, Session, Shipment } from "@/engine/types";
+import {
+  activeDisruptions,
+  NoRouteError,
+  planInitial,
+  planOf,
+  proposeOptions,
+  routeSummary,
+} from "@/engine/routing";
+import type { AuditEntry, Itinerary, Lang, Role, Session, Shipment } from "@/engine/types";
 import { translate } from "@/i18n";
 import type { BookingAck } from "@/integrations/booking";
 
@@ -38,6 +48,11 @@ interface Actions {
   book: (input: BookingInput, reason: string) => BookResult;
   bookFromApi: (ack: BookingAck) => BookResult;
   cancel: (shipmentId: string, reason: string) => boolean;
+  /** Meldet eine Störung; die Kette wird daraufhin neu bewertet. */
+  reportDisruption: (shipmentId: string, preset: DisruptionPreset) => boolean;
+  clearDisruption: (shipmentId: string, disruptionId: string) => boolean;
+  /** Übernimmt eine Handlungsoption der Engine als neuen Planstand. */
+  acceptProposal: (shipmentId: string, proposalId: string, reason: string) => boolean;
   /** Legt den Demodatenbestand an, falls noch kein Audit Trail existiert. */
   ensureSeeded: () => void;
   resetDemo: () => void;
@@ -52,6 +67,50 @@ const DEFAULT_SESSION: Session = {
 };
 
 const SYSTEM = "T°Pulse";
+const REICING = "Re-Icing";
+const OPEN = new Set<Shipment["status"]>(["booked", "in_transit"]);
+
+function flightNumbers(itinerary: Itinerary): string {
+  return itinerary.flights.map((flight) => getService(flight.serviceId).flightNo).join(", ");
+}
+
+/** Erstplanung der Transportkette; ohne Flugverbindung bleibt die Sendung ungeplant. */
+function withRoute(shipment: Shipment): Shipment {
+  try {
+    return { ...shipment, route: planInitial(shipment) };
+  } catch (error) {
+    if (error instanceof NoRouteError) return shipment;
+    throw error;
+  }
+}
+
+function routeDetails(shipment: Shipment): AuditEntry["details"] {
+  const plan = planOf(shipment);
+  if (!shipment.route || !plan) return {};
+  return {
+    version: shipment.route.version,
+    route: routeSummary(shipment, plan.itinerary, REICING),
+    flights: flightNumbers(plan.itinerary),
+    pickupAt: plan.pickupAt,
+    eta: plan.eta,
+    holdMarginMin: plan.holdMarginMin,
+    risk: plan.risk,
+  };
+}
+
+function planEntry(audit: AuditEntry[], shipment: Shipment, at: string, reason: string) {
+  if (!shipment.route) return audit;
+  return appendAudit(audit, {
+    at,
+    actorRole: "system",
+    actor: SYSTEM,
+    action: "route.plan",
+    entityType: "shipment",
+    entityId: shipment.id,
+    reason,
+    details: routeDetails(shipment),
+  });
+}
 
 function seed(lang: Lang, current: Date): Pick<PersistedState, "shipments" | "audit"> {
   // Volle Stunde, damit Abholzeiten im Demodatenbestand glatt sind
@@ -112,7 +171,7 @@ function seed(lang: Lang, current: Date): Pick<PersistedState, "shipments" | "au
   ];
 
   for (const item of seeds) {
-    const shipment = createShipment(item.input, shipments, item.at, item.role);
+    const shipment = withRoute(createShipment(item.input, shipments, item.at, item.role));
     shipments.push(shipment);
     audit = appendAudit(audit, {
       at: item.at.toISOString(),
@@ -124,6 +183,12 @@ function seed(lang: Lang, current: Date): Pick<PersistedState, "shipments" | "au
       reason: translate(lang, "audit.reason.seed"),
       details: bookingDetails(shipment),
     });
+    audit = planEntry(
+      audit,
+      shipment,
+      item.at.toISOString(),
+      translate(lang, "audit.reason.routePlan"),
+    );
   }
   return { shipments, audit };
 }
@@ -164,7 +229,7 @@ export const useApp = create<AppState>()(
       ): BookResult => {
         const now = new Date();
         try {
-          const shipment = createShipment(input, get().shipments, now, role);
+          const shipment = withRoute(createShipment(input, get().shipments, now, role));
           let audit = appendAudit(get().audit, {
             at: now.toISOString(),
             actorRole: role,
@@ -185,6 +250,12 @@ export const useApp = create<AppState>()(
             reason: translate(get().lang, "audit.reason.loggerAssign"),
             details: { logger: shipment.loggerDeviceId, loggerType: shipment.loggerTypeId },
           });
+          audit = planEntry(
+            audit,
+            shipment,
+            now.toISOString(),
+            translate(get().lang, "audit.reason.routePlan"),
+          );
           set({ shipments: [...get().shipments, shipment], audit });
           return { ok: true, shipment };
         } catch (error) {
@@ -296,8 +367,151 @@ export const useApp = create<AppState>()(
           return true;
         },
 
+        reportDisruption: (shipmentId, preset) => {
+          const { session, shipments, lang } = get();
+          const shipment = shipments.find((item) => item.id === shipmentId);
+          const plan = shipment && planOf(shipment);
+          if (!shipment || !plan || !OPEN.has(shipment.status)) return false;
+          if (!can(session.role, "disruption.report")) return false;
+          const now = new Date();
+          const disruption = createDisruption(plan, preset, shipment.disruptions ?? [], now);
+          if (!disruption) return false;
+          // Dieselbe Störung am selben Schritt nicht doppelt führen
+          const duplicate = activeDisruptions(shipment).some(
+            (item) => item.kind === disruption.kind && item.stepId === disruption.stepId,
+          );
+          if (duplicate) return false;
+          const updated: Shipment = {
+            ...shipment,
+            disruptions: [...(shipment.disruptions ?? []), disruption],
+          };
+          const after = planOf(updated);
+          set({
+            shipments: shipments.map((item) => (item.id === shipmentId ? updated : item)),
+            audit: log({
+              at: now.toISOString(),
+              actorRole: session.role,
+              actor: actorLabel(session),
+              action: "disruption.report",
+              entityType: "shipment",
+              entityId: shipmentId,
+              reason: translate(lang, "disruption.reason.report", {
+                label: translate(lang, `disruption.preset.${preset}`),
+              }),
+              details: {
+                disruption: disruption.id,
+                kind: disruption.kind,
+                step: disruption.stepId,
+                delayMin: disruption.delayMin,
+                riskBefore: plan.risk,
+                riskAfter: after?.risk ?? null,
+                etaAfter: after?.eta ?? null,
+                holdMarginMin: after?.holdMarginMin ?? null,
+              },
+            }),
+          });
+          return true;
+        },
+
+        clearDisruption: (shipmentId, disruptionId) => {
+          const { session, shipments, lang } = get();
+          const shipment = shipments.find((item) => item.id === shipmentId);
+          const disruption = shipment?.disruptions?.find((item) => item.id === disruptionId);
+          if (!shipment || !disruption || disruption.clearedAt) return false;
+          if (!can(session.role, "disruption.report")) return false;
+          const now = new Date().toISOString();
+          const updated: Shipment = {
+            ...shipment,
+            disruptions: shipment.disruptions?.map((item) =>
+              item.id === disruptionId ? { ...item, clearedAt: now } : item,
+            ),
+          };
+          const after = planOf(updated);
+          set({
+            shipments: shipments.map((item) => (item.id === shipmentId ? updated : item)),
+            audit: log({
+              at: now,
+              actorRole: session.role,
+              actor: actorLabel(session),
+              action: "disruption.clear",
+              entityType: "shipment",
+              entityId: shipmentId,
+              reason: translate(lang, "disruption.reason.clear", {
+                label: translate(lang, `disruption.kind.${disruption.kind}`),
+              }),
+              details: {
+                disruption: disruption.id,
+                step: disruption.stepId,
+                riskAfter: after?.risk ?? null,
+                etaAfter: after?.eta ?? null,
+              },
+            }),
+          });
+          return true;
+        },
+
+        acceptProposal: (shipmentId, proposalId, reason) => {
+          const { session, shipments } = get();
+          const shipment = shipments.find((item) => item.id === shipmentId);
+          if (!shipment?.route || !OPEN.has(shipment.status) || reason.trim().length < 10) {
+            return false;
+          }
+          if (!can(session.role, "route.reroute")) return false;
+          // Vorschläge sind deterministisch; die Option wird hier erneut berechnet und geprüft
+          const proposal = proposeOptions(shipment).find((item) => item.id === proposalId);
+          if (!proposal) return false;
+          const before = planOf(shipment);
+          const updated: Shipment = {
+            ...shipment,
+            route: {
+              ...shipment.route,
+              version: shipment.route.version + 1,
+              itinerary: proposal.itinerary,
+              pickupAt: proposal.pickupAt,
+            },
+          };
+          set({
+            shipments: shipments.map((item) => (item.id === shipmentId ? updated : item)),
+            audit: log({
+              actorRole: session.role,
+              actor: actorLabel(session),
+              action: "route.reroute",
+              entityType: "shipment",
+              entityId: shipmentId,
+              reason: reason.trim(),
+              details: {
+                ...routeDetails(updated),
+                measures: proposal.tags.join(", "),
+                previousRoute: before ? routeSummary(shipment, before.itinerary, REICING) : null,
+                previousFlights: flightNumbers(shipment.route.itinerary),
+                previousRisk: before?.risk ?? null,
+              },
+            }),
+          });
+          return true;
+        },
+
         ensureSeeded: () => {
-          if (get().audit.length === 0) set(seed(get().lang, new Date()));
+          const { audit, shipments, lang } = get();
+          if (audit.length === 0) {
+            set(seed(lang, new Date()));
+            return;
+          }
+          // Bestand aus einem älteren Stand: fehlende Routenplanung nachtragen
+          const now = new Date().toISOString();
+          let nextAudit = audit;
+          const planned = shipments.map((shipment) => {
+            if (shipment.route || !OPEN.has(shipment.status)) return shipment;
+            const updated = withRoute(shipment);
+            nextAudit = planEntry(
+              nextAudit,
+              updated,
+              now,
+              translate(lang, "audit.reason.routeMigrate"),
+            );
+            return updated;
+          });
+          if (nextAudit !== audit) set({ shipments: planned, audit: nextAudit });
         },
 
         resetDemo: () => set({ session: DEFAULT_SESSION, ...seed(get().lang, new Date()) }),

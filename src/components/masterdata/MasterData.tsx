@@ -10,13 +10,15 @@ import { ReadOnly } from "@/components/ui/Field";
 import { JsonBlock } from "@/components/ui/JsonBlock";
 import { Pill } from "@/components/ui/Pill";
 import { LOGGER_DEVICES, LOGGER_TYPES, PACKAGING, getPackaging } from "@/data/equipment";
+import { FLIGHT_SERVICES, hubNode } from "@/data/flights";
 import { getNode, getOrg, NODES, ORGANIZATIONS } from "@/data/network";
 import { can, visibleStudies } from "@/engine/rbac";
 import type { OrgKind, SensorKind } from "@/engine/types";
 import type { TKey } from "@/i18n";
 import { useT } from "@/i18n/useT";
 import type { TelemetryMessage } from "@/integrations/logger";
-import { formatTempRange } from "@/lib/format";
+import { localTime, parseHm, zonedToUtc } from "@/engine/time";
+import { formatDuration, formatTempRange } from "@/lib/format";
 import { NODE_KIND_KEY } from "@/lib/labels";
 import { useApp } from "@/store";
 
@@ -224,13 +226,21 @@ function Network() {
                           {t("md.export")}: {node.handling.exportMin} min
                           <br />
                           {t("md.import")}: {node.handling.importMin} min
+                          {node.handling.transferMin && (
+                            <>
+                              <br />
+                              {t("md.transfer")}: {node.handling.transferMin} min
+                            </>
+                          )}
                           {node.handling.reicingMin && (
                             <>
                               <br />
-                              Re-Icing: {node.handling.reicingMin} min
+                              {t("md.reicing")}: {node.handling.reicingMin} min
                             </>
                           )}
                         </>
+                      ) : node.receiving ? (
+                        t("md.receiving", node.receiving)
                       ) : (
                         "–"
                       )}
@@ -242,7 +252,72 @@ function Network() {
           </div>
         </Card>
       </div>
+      <FlightSchedule />
     </div>
+  );
+}
+
+/** Demo-Flugplan mit Ankunft in Ortszeit des Zielflughafens. */
+function FlightSchedule() {
+  const { t, lang } = useT();
+  const head = "px-4 py-2.5 text-left text-xs font-medium text-fg-subtle";
+  const cell = "px-4 py-2.5 align-top text-sm";
+  const today = new Date();
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return (
+    <Card title={t("md.flights")} subtitle={t("md.flightsHint")} padded={false}>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[560px] border-collapse">
+          <thead>
+            <tr className="border-b border-line">
+              <th className={head}>{t("md.col.flight")}</th>
+              <th className={head}>{t("md.col.route")}</th>
+              <th className={head}>{t("md.col.dep")}</th>
+              <th className={head}>{t("md.col.arr")}</th>
+              <th className={head}>{t("md.col.duration")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {FLIGHT_SERVICES.map((service) => {
+              const from = hubNode(service.fromIata);
+              const to = hubNode(service.toIata);
+              const { hour, minute } = parseHm(service.depLocal);
+              const dep = zonedToUtc(
+                from.tz,
+                today.getFullYear(),
+                today.getMonth() + 1,
+                today.getDate(),
+                hour,
+                minute,
+              );
+              const arr = localTime(to.tz, dep + service.durationMin * 60_000);
+              const depDay = localTime(from.tz, dep).day;
+              return (
+                <tr key={service.id} className="border-b border-line last:border-0">
+                  <td className={`${cell} whitespace-nowrap font-mono text-[13px] font-semibold`}>
+                    {service.flightNo}
+                  </td>
+                  <td className={`${cell} whitespace-nowrap`}>
+                    {service.fromIata} → {service.toIata}
+                    <span className="mt-0.5 block text-xs text-fg-subtle">
+                      {from.city} → {to.city}
+                    </span>
+                  </td>
+                  <td className={`${cell} font-mono text-[13px]`}>{service.depLocal}</td>
+                  <td className={`${cell} whitespace-nowrap font-mono text-[13px]`}>
+                    {pad(arr.hour)}:{pad(arr.minute)}
+                    {arr.day !== depDay && <span className="text-fg-subtle"> +1</span>}
+                  </td>
+                  <td className={`${cell} whitespace-nowrap text-fg-muted`}>
+                    {formatDuration(service.durationMin, lang)}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Card>
   );
 }
 

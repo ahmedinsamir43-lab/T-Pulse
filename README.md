@@ -14,7 +14,7 @@ manipulationserkennbarer Audit Trail.
 | Meilenstein | Inhalt                                                                            | Status  |
 | ----------- | --------------------------------------------------------------------------------- | ------- |
 | M1          | Fundament, Stammdaten, Rollen (RBAC), Buchung, Schnittstellen, Audit Trail, Karte | fertig  |
-| M2          | Multi-Leg-Routing, Haltezeit-Budget, Störungs-Engine, Re-Icing-Vorschläge         | geplant |
+| M2          | Multi-Leg-Routing, Haltezeit-Budget, Störungs-Engine, Re-Icing-Vorschläge         | fertig  |
 | M3          | Live-Simulation, Telemetrie-Chart, Predictive Alerts, Demo-Trigger                | geplant |
 | M4          | GDP-Bericht (Druck/PDF), Cloud-Run-Deployment, Feinschliff                        | geplant |
 
@@ -69,6 +69,28 @@ npm run build
   Straßenrouten zu CargoCity Süd und CargoCity Nord des Frankfurter Flughafens, dazu das weltweite
   Netzwerk.
 
+## Was M2 kann
+
+- **Transportkette** – jede Buchung wird automatisch geplant: First Mile (Straße), Main Leg
+  (Exportabfertigung, Flüge, Umladung, Importabfertigung) und Last Mile (Straße), mit Soll und
+  Prognose je Schritt in Ortszeit. Die Abholung wird passend zum Flug gelegt, damit keine Haltezeit
+  am Boden verstreicht; zugestellt wird nur innerhalb der Warenannahme des Labors.
+- **Haltezeit-Budget** – die Haltezeit der Verpackung läuft ab Pack-out und beginnt nach einem
+  Re-Icing neu. Liegt die Reserve unter dem Sicherheitspuffer (10 %, mindestens 4 h), gilt die Kette
+  als gefährdet (gelb), bei Überschreitung oder verpasstem Anschluss als kritisch (rot).
+- **Störungs-Engine** – die Leitstelle meldet Stau, Flugverspätung, gestrichenen Flug oder
+  Zollbeschau. Die Engine bewertet die Kette sofort neu: Puffer fängt die Verspätung auf, oder der
+  Anschluss ist verpasst.
+- **Handlungsoptionen** – bei Gefährdung schlägt die Engine Alternativen vor: späterer Flug,
+  Umladung über einen Hub mit Re-Icing, Ausweichflughafen mit Road Feeder, Ausweichroute auf der
+  Straße (ab der TSafe-Zentrale auf den vermessenen Routen), Re-Icing am Zielflughafen. Wirksam wird
+  eine Option erst, wenn die Leitstelle sie mit Begründung bestätigt; das steht im Audit Trail.
+- **Routenkarte** – die Kette einer Sendung auf der Karte, umschaltbar auf First Mile, Main Leg und
+  Last Mile.
+
+Der Flugplan ist ein Demo-Flugplan: Relationen und Flugzeiten sind realistisch, Flugnummern und
+Abflugzeiten erfunden. Eine vollautomatische Flugumbuchung wird bewusst nicht simuliert.
+
 ## Schnittstellen
 
 | Methode | Pfad                                 | Zweck                                                    |
@@ -95,8 +117,9 @@ curl -X POST http://localhost:3000/api/v1/telemetry \
 
 ```
 src/
-  engine/        reine TypeScript-Logik ohne Framework: Typen, RBAC, Buchung, Audit, Geo, SHA-256
-  data/          Stammdaten und vorab berechnete Straßenrouten
+  engine/        reine TypeScript-Logik ohne Framework: Typen, RBAC, Buchung, Routing, Störungen,
+                 Audit, Geo, Zeitzonen, SHA-256
+  data/          Stammdaten, Demo-Flugplan und vorab berechnete Straßenrouten
   integrations/  Verträge und Validierung für IWRS/SAP-Buchung und Datenlogger, OpenAPI
   server/        serverseitiger Telemetrie-Puffer
   store/         Zustand-Store (Persistenz im localStorage des Browsers)

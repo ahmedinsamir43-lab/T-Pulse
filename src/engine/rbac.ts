@@ -14,6 +14,8 @@ export type Permission =
   | "shipment.book"
   | "shipment.book_api"
   | "shipment.cancel"
+  | "disruption.report"
+  | "route.reroute"
   | "patient.view"
   | "network.view_all"
   | "audit.view_all"
@@ -26,6 +28,8 @@ const MATRIX: Record<Role, readonly Permission[]> = {
     "shipment.book",
     "shipment.book_api",
     "shipment.cancel",
+    "disruption.report",
+    "route.reroute",
     "network.view_all",
     "audit.view_all",
     "interfaces.test",

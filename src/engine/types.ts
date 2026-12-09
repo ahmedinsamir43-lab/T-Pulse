@@ -29,7 +29,9 @@ export interface NetworkNode {
   tz: string;
   capabilities: NodeCapability[];
   /** Abfertigungszeiten in Minuten (nur Flughäfen) */
-  handling?: { exportMin: number; importMin: number; reicingMin?: number };
+  handling?: { exportMin: number; importMin: number; transferMin?: number; reicingMin?: number };
+  /** Warenannahme in Ortszeit (Empfänger), HH:MM */
+  receiving?: { open: string; close: string };
 }
 
 export type OrgKind = "sponsor" | "cro" | "site" | "lab" | "logistics";
@@ -115,7 +117,12 @@ export interface Study {
   materialLabel: L10n;
   packagingId: string;
   loggerTypeId: string;
-  lane: { originAirportId: string; destAirportId: string };
+  lane: {
+    originAirportId: string;
+    destAirportId: string;
+    /** Ausweichflughäfen mit Straßenzustellung zum Empfänger (Road Feeder) */
+    altDestAirportIds?: string[];
+  };
   /** System, aus dem Buchungen automatisiert eingehen */
   bookingSystem: "IWRS" | "SAP";
   /** Proben mit Patientenbezug (Subject-ID) */
@@ -160,54 +167,143 @@ export interface Shipment {
   references: { iwrsOrderId?: string; sapDeliveryNo?: string; bookingRef?: string };
   remarks?: string;
   cancelReason?: string;
-  /** Transportkette; wird mit Meilenstein 2 berechnet */
-  plan?: RoutePlan;
+  /** Planungsstand der Transportkette */
+  route?: RouteState;
+  disruptions?: Disruption[];
 }
 
 // ---------------------------------------------------------------------------------------------
-// Transportkette (Meilenstein 2), Telemetrie und Alerts (Meilenstein 3)
+// Transportkette, Störungen und Umplanung
 // ---------------------------------------------------------------------------------------------
 
-export type LegKind = "first_mile" | "air" | "reicing" | "last_mile";
+/** Abschnitte der Kühlkette nach Verantwortungsbereich */
+export type Stage = "first_mile" | "main_leg" | "last_mile";
 
-export interface Leg {
+export type StepKind = "road" | "export" | "flight" | "transfer" | "reicing" | "import";
+
+/** Täglich verkehrende Flugverbindung des Demo-Flugplans; Zeiten in Ortszeit des Abflughafens. */
+export interface FlightService {
   id: string;
-  kind: LegKind;
+  flightNo: string;
+  fromIata: string;
+  toIata: string;
+  /** Abflug in Ortszeit, HH:MM */
+  depLocal: string;
+  durationMin: number;
+}
+
+export interface FlightRef {
+  serviceId: string;
+  /** Planmäßiger Abflug (UTC) */
+  dep: Iso;
+}
+
+/** Gewählter Weg einer Sendung: Straße, Flüge, Re-Icing-Stationen. */
+export interface Itinerary {
+  /** Vermessene Straßenroute der First Mile (nur ab TSafe-Zentrale) */
+  firstMileRouteId?: string;
+  flights: FlightRef[];
+  destAirportId: string;
+  /** Flughäfen, an denen das Kühlmittel erneuert wird */
+  reicingAt: string[];
+}
+
+/** Gespeicherter Planungsstand; der Zeitplan wird daraus und aus den Störungen berechnet. */
+export interface RouteState {
+  version: number;
+  itinerary: Itinerary;
+  /** Abholung und Pack-out; ab hier läuft die Haltezeit */
+  pickupAt: Iso;
+  /** Zustellzeit der ersten Planung, Bezug für Verspätungsangaben */
+  originalEta: Iso;
+}
+
+export type StepStatus = "on_time" | "delayed" | "missed" | "unreachable";
+
+export interface PlanStep {
+  /** Stabile Kennung, an der Störungen hängen, z. B. import:bos */
+  id: string;
+  kind: StepKind;
+  stage: Stage;
   fromNodeId: string;
   toNodeId: string;
-  flightNo?: string;
-  distanceKm: number;
-  plannedDep: Iso;
-  plannedArr: Iso;
+  plannedStart: Iso;
+  plannedEnd: Iso;
+  /** Prognose einschließlich gemeldeter Störungen; null hinter einem verpassten Anschluss */
+  start: Iso | null;
+  end: Iso | null;
   delayMin: number;
+  /** Mindestdauer des Schritts in Minuten (Abfertigung, Fahrzeit, Flugzeit) */
+  requiredMin: number;
+  /** Puffer bis zum nächsten festen Termin, z. B. Abflug */
+  slackMin: number;
+  status: StepStatus;
+  flightNo?: string;
+  distanceKm?: number;
+  roadRouteId?: string;
+  via?: string;
 }
 
-export type MilestoneKey =
-  | "booked"
-  | "pickup"
-  | "to_airport"
-  | "export_customs"
-  | "flight"
-  | "reicing"
-  | "import_customs"
-  | "delivered";
-
-export interface Milestone {
-  key: MilestoneKey;
-  plannedAt: Iso;
-  actualAt?: Iso;
-  status: "pending" | "active" | "done" | "delayed";
+/** Abschnitt zwischen zwei Konditionierungen (Pack-out oder Re-Icing). */
+export interface HoldSegment {
+  from: Iso;
+  to: Iso;
+  expiresAt: Iso;
+  usedMin: number;
+  marginMin: number;
+  endsWith: "reicing" | "delivery";
+  /** Station, an der der Abschnitt mit einem Re-Icing endet */
+  nodeId?: string;
 }
+
+export type PlanRisk = "ok" | "at_risk" | "breach" | "missed";
+
+export type PlanIssue =
+  | { type: "missed_connection"; stepId: string; shortByMin: number }
+  | { type: "flight_cancelled"; stepId: string }
+  | { type: "hold_below_buffer"; marginMin: number }
+  | { type: "hold_exceeded"; marginMin: number };
 
 export interface RoutePlan {
-  version: number;
-  legs: Leg[];
-  milestones: Milestone[];
-  eta: Iso;
-  holdExpiresAt: Iso;
-  holdMarginMin: number;
-  feasible: boolean;
-  reason: string;
+  itinerary: Itinerary;
+  pickupAt: Iso;
+  steps: PlanStep[];
+  plannedEta: Iso;
+  /** Prognostizierte Zustellung; null, solange ein Anschluss verpasst ist */
+  eta: Iso | null;
+  /** Wartezeit bis zur Warenannahme des Empfängers in Minuten */
+  deliveryWaitMin: number;
+  holdSegments: HoldSegment[];
+  /** Kleinste Reserve über alle Abschnitte in Minuten */
+  holdMarginMin: number | null;
+  safetyBufferMin: number;
+  risk: PlanRisk;
+  issues: PlanIssue[];
+}
+
+export type DisruptionKind = "traffic" | "customs_hold" | "flight_delay" | "flight_cancelled";
+
+export interface Disruption {
+  id: string;
+  kind: DisruptionKind;
+  /** Betroffener Schritt der Transportkette */
+  stepId: string;
+  delayMin: number;
+  reportedAt: Iso;
+  /** Aufgehobene Störungen bleiben zur Nachvollziehbarkeit erhalten */
+  clearedAt?: Iso;
+}
+
+export type ProposalTag =
+  "alt_road" | "next_flight" | "reroute" | "alt_airport" | "reicing" | "later_pickup";
+
+/** Handlungsoption der Engine; wirksam erst nach Bestätigung durch die Leitstelle. */
+export interface Proposal {
+  id: string;
+  itinerary: Itinerary;
+  pickupAt: Iso;
+  plan: RoutePlan;
+  tags: ProposalTag[];
 }
 
 /** Eine Messung des Datenloggers, wie sie die Schnittstelle liefert (siehe integrations/logger). */
@@ -263,6 +359,10 @@ export type AuditAction =
   | "shipment.book_api"
   | "shipment.cancel"
   | "logger.assign"
+  | "route.plan"
+  | "route.reroute"
+  | "disruption.report"
+  | "disruption.clear"
   | "demo.seed";
 
 export type AuditDetails = Record<string, string | number | boolean | null>;

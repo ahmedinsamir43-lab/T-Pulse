@@ -3,3 +3,5 @@ node_modules
 package-lock.json
 next-env.d.ts
 src/data/hqRoutes.ts
+
+src/data/flights.ts

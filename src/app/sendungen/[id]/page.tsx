@@ -1,23 +1,38 @@
 "use client";
 
-import { ArrowLeft, Ban, Lock } from "lucide-react";
+import { ArrowLeft, Ban, CircleCheck, Lock, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { AuditTable } from "@/components/audit/AuditTable";
-import { LaneChain } from "@/components/shipments/LaneChain";
+import { RouteMap } from "@/components/map/RouteMap";
+import { stepIdLabel, stepTitle } from "@/components/route/describe";
+import { DisruptionPanel } from "@/components/route/DisruptionPanel";
+import { HoldBudget } from "@/components/route/HoldBudget";
+import { ProposalList } from "@/components/route/ProposalList";
+import { RouteTimeline } from "@/components/route/RouteTimeline";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Field, ReadOnly } from "@/components/ui/Field";
 import { Pill } from "@/components/ui/Pill";
 import { findDevice, getLoggerType, getPackaging } from "@/data/equipment";
-import { getNode, getOrg, orgNode } from "@/data/network";
+import { getOrg, orgNode } from "@/data/network";
 import { getStudy } from "@/data/studies";
 import { can } from "@/engine/rbac";
+import { activeDisruptions, planOf, proposeOptions } from "@/engine/routing";
+import type { PlanIssue, Stage } from "@/engine/types";
 import { useT } from "@/i18n/useT";
-import { formatDateTime, formatTempRange } from "@/lib/format";
-import { SOURCE_KEY, STATUS_KEY, STATUS_TONE, tempTone } from "@/lib/labels";
+import { formatDateTime, formatDuration, formatTempRange } from "@/lib/format";
+import {
+  RISK_KEY,
+  RISK_TONE,
+  SOURCE_KEY,
+  STAGE_KEY,
+  STATUS_KEY,
+  STATUS_TONE,
+  tempTone,
+} from "@/lib/labels";
 import { useApp } from "@/store";
 import { useVisibleAudit, useVisibleShipments } from "@/store/selectors";
 
@@ -32,6 +47,13 @@ export default function ShipmentPage() {
   );
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState("");
+  const [focus, setFocus] = useState<Stage | "all">("all");
+  const plan = useMemo(() => (shipment ? planOf(shipment) : undefined), [shipment]);
+  const proposals = useMemo(() => (shipment ? proposeOptions(shipment) : []), [shipment]);
+  const legs = useMemo(
+    () => (plan?.steps ?? []).map((step) => ({ step, label: stepTitle(step, t) })),
+    [plan, t],
+  );
 
   const back = (
     <Link href="/" className="inline-flex items-center gap-1.5 text-sm text-fg-muted hover:text-fg">
@@ -63,6 +85,27 @@ export default function ShipmentPage() {
   const reference =
     shipment.references.iwrsOrderId ?? shipment.references.sapDeliveryNo ?? undefined;
   const reasonValid = reason.trim().length >= 10;
+  const open = shipment.status === "booked" || shipment.status === "in_transit";
+  const disrupted = activeDisruptions(shipment).length > 0;
+
+  const issueText = (issue: PlanIssue): string => {
+    switch (issue.type) {
+      case "missed_connection":
+        return t("issue.missed_connection", {
+          flight: stepIdLabel(issue.stepId, t),
+          duration: formatDuration(issue.shortByMin, lang),
+        });
+      case "flight_cancelled":
+        return t("issue.flight_cancelled", { flight: stepIdLabel(issue.stepId, t) });
+      case "hold_below_buffer":
+        return t("issue.hold_below_buffer", {
+          margin: formatDuration(issue.marginMin, lang),
+          buffer: formatDuration(plan?.safetyBufferMin ?? 0, lang),
+        });
+      case "hold_exceeded":
+        return t("issue.hold_exceeded", { duration: formatDuration(-issue.marginMin, lang) });
+    }
+  };
 
   return (
     <div className="flex flex-col gap-6">
@@ -74,6 +117,7 @@ export default function ShipmentPage() {
           <Pill tone={shipment.source === "manual" ? "idle" : "violet"}>
             {t(SOURCE_KEY[shipment.source])}
           </Pill>
+          {plan && open && <Pill tone={RISK_TONE[plan.risk]}>{t(RISK_KEY[plan.risk])}</Pill>}
         </div>
         {can(role, "shipment.cancel") && shipment.status === "booked" && !cancelling && (
           <Button
@@ -124,41 +168,141 @@ export default function ShipmentPage() {
         </p>
       )}
 
-      <div className="grid gap-6 xl:grid-cols-2">
-        <Card title={t("detail.chainTitle")} subtitle={t("detail.chainNote")}>
-          {origin && destination && (
-            <LaneChain
-              origin={origin}
-              originAirport={getNode(study.lane.originAirportId)}
-              destAirport={getNode(study.lane.destAirportId)}
-              destination={destination}
-              labels={{
-                firstMile: t("leg.firstMile"),
-                mainLeg: t("leg.mainLeg"),
-                lastMile: t("leg.lastMile"),
-              }}
-            />
-          )}
-          <dl className="mt-6 grid gap-x-6 gap-y-4 sm:grid-cols-2">
-            <ReadOnly
-              label={t("field.pickup")}
-              value={`${origin?.name}, ${origin?.address ?? origin?.city}`}
-            />
-            <ReadOnly
-              label={t("field.delivery")}
-              value={`${destination?.name}, ${destination?.address ?? destination?.city}`}
-            />
-            <ReadOnly
-              label={t("booking.readyAt")}
-              value={formatDateTime(shipment.readyAt, lang, origin?.tz)}
-            />
-            <ReadOnly
-              label={t("detail.bookedAt")}
-              value={formatDateTime(shipment.createdAt, lang)}
-            />
-          </dl>
-        </Card>
+      {plan && open && plan.risk !== "ok" && (
+        <div
+          role="alert"
+          className={`flex items-start gap-3 rounded-2xl border px-4 py-3 ${
+            plan.risk === "at_risk" ? "border-warn/50 bg-warn-soft" : "border-bad/50 bg-bad-soft"
+          }`}
+        >
+          <TriangleAlert
+            className={`mt-0.5 h-5 w-5 shrink-0 ${
+              plan.risk === "at_risk" ? "text-warn-text" : "text-bad-text"
+            }`}
+            aria-hidden
+          />
+          <div>
+            <p className="text-sm font-semibold text-fg">{t(RISK_KEY[plan.risk])}</p>
+            {plan.issues.map((issue, index) => (
+              <p key={index} className="mt-0.5 text-sm text-fg-muted">
+                {issueText(issue)}
+              </p>
+            ))}
+          </div>
+        </div>
+      )}
+      {plan && open && plan.risk === "ok" && disrupted && (
+        <p className="flex items-start gap-3 rounded-2xl border border-good/40 bg-good-soft px-4 py-3 text-sm text-fg-muted">
+          <CircleCheck className="mt-0.5 h-5 w-5 shrink-0 text-good-text" aria-hidden />
+          {t("disruption.absorbed")}
+        </p>
+      )}
 
+      {plan ? (
+        <>
+          <div className="grid gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <Card
+              title={t("route.title")}
+              subtitle={t("route.subtitle")}
+              padded={false}
+              actions={
+                <Pill tone="idle">
+                  {t("route.version", { version: shipment.route?.version ?? 1 })}
+                </Pill>
+              }
+            >
+              <dl className="grid gap-x-6 gap-y-3 border-b border-line px-5 py-4 sm:grid-cols-3">
+                <ReadOnly
+                  label={t("route.eta")}
+                  mono
+                  value={
+                    plan.eta ? formatDateTime(plan.eta, lang, destination?.tz) : t("route.etaOpen")
+                  }
+                />
+                <ReadOnly
+                  label={t("route.plannedEta")}
+                  mono
+                  value={formatDateTime(plan.plannedEta, lang, destination?.tz)}
+                />
+                {shipment.route && shipment.route.originalEta !== plan.plannedEta && (
+                  <ReadOnly
+                    label={t("route.originalEta")}
+                    mono
+                    value={formatDateTime(shipment.route.originalEta, lang, destination?.tz)}
+                  />
+                )}
+              </dl>
+              <RouteTimeline shipment={shipment} plan={plan} />
+            </Card>
+            <div className="flex flex-col gap-6">
+              <Card title={t("hold.title")} subtitle={t("hold.subtitle")}>
+                <HoldBudget shipment={shipment} plan={plan} />
+              </Card>
+              <Card title={t("disruption.title")} subtitle={t("disruption.subtitle")}>
+                <DisruptionPanel
+                  shipment={shipment}
+                  plan={plan}
+                  canReport={can(role, "disruption.report")}
+                />
+              </Card>
+            </div>
+          </div>
+
+          {open && plan.risk !== "ok" && (
+            <Card title={t("proposal.title")} subtitle={t("proposal.subtitle")}>
+              <ProposalList
+                shipment={shipment}
+                proposals={proposals}
+                canDecide={can(role, "route.reroute")}
+              />
+            </Card>
+          )}
+
+          <Card
+            title={t("route.mapTitle")}
+            subtitle={t("route.mapNote")}
+            padded={false}
+            actions={
+              <div
+                role="radiogroup"
+                aria-label={t("route.focus")}
+                className="flex rounded-xl border border-line bg-surface-2 p-0.5"
+              >
+                {(["all", "first_mile", "main_leg", "last_mile"] as const).map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    role="radio"
+                    aria-checked={focus === option}
+                    onClick={() => setFocus(option)}
+                    className={`h-8 rounded-[10px] px-3 text-xs font-semibold transition ${
+                      focus === option
+                        ? "bg-surface text-fg shadow-card"
+                        : "text-fg-muted hover:text-fg"
+                    }`}
+                  >
+                    {option === "all" ? t("route.focus.all") : t(STAGE_KEY[option])}
+                  </button>
+                ))}
+              </div>
+            }
+          >
+            <RouteMap
+              legs={legs}
+              focus={focus}
+              reicingAt={plan.itinerary.reicingAt}
+              hqLabel={t("map.hqLabel")}
+              className="h-[24rem] rounded-b-2xl"
+            />
+          </Card>
+        </>
+      ) : (
+        <Card>
+          <p className="text-sm text-fg-muted">{t("route.none")}</p>
+        </Card>
+      )}
+
+      <div className="grid gap-6 xl:grid-cols-2">
         <Card title={t("detail.dataTitle")}>
           <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
             <ReadOnly label={t("field.study")} value={`${study.protocol} · ${l(study.title)}`} />
@@ -194,11 +338,27 @@ export default function ShipmentPage() {
               <ReadOnly label={t("field.bookingRef")} mono value={shipment.references.bookingRef} />
             )}
             {shipment.remarks && <ReadOnly label={t("booking.remarks")} value={shipment.remarks} />}
+            <ReadOnly
+              label={t("field.pickup")}
+              value={`${origin?.name}, ${origin?.address ?? origin?.city}`}
+            />
+            <ReadOnly
+              label={t("field.delivery")}
+              value={`${destination?.name}, ${destination?.address ?? destination?.city}`}
+            />
+            <ReadOnly
+              label={t("booking.readyAt")}
+              value={formatDateTime(shipment.readyAt, lang, origin?.tz)}
+            />
+            <ReadOnly
+              label={t("detail.bookedAt")}
+              value={formatDateTime(shipment.createdAt, lang)}
+            />
           </dl>
         </Card>
 
-        <Card title={t("detail.equipmentTitle")} className="xl:col-span-2">
-          <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Card title={t("detail.equipmentTitle")}>
+          <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
             <ReadOnly label={t("field.packaging")} value={l(packaging.name)} />
             <ReadOnly
               label={t("field.tempRange")}
