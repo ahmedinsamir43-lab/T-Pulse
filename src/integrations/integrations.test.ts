@@ -9,6 +9,7 @@ import type { Shipment } from "@/engine/types";
 
 import { bookingRef, DEMO_CLOCK_HEADER, parseBookingOrder, requestClock } from "./booking";
 import { parseTelemetryMessage } from "./logger";
+import { parseQuoteRequest } from "./quotes";
 import { lastMessage, SimulatedLoggerProvider } from "./simulatedLogger";
 
 const NOW = new Date("2026-12-09T10:00:00Z");
@@ -197,5 +198,62 @@ describe("Simulierter Logger hinter der Anbieter-Schnittstelle", () => {
 
   it("kennt keine Messungen fremder Geräte", async () => {
     expect(await provider.fetchReadings("RTC-0000-XX")).toEqual([]);
+  });
+});
+
+describe("Preisauskunft", () => {
+  const request = {
+    protocol: "HLX-ONC-301",
+    originCode: "DE-001",
+    readyAt: "2026-12-09T14:00:00Z",
+  };
+
+  it("liefert buchbare Angebote mit Preispositionen, aber ohne Einstandskosten", () => {
+    const result = parseQuoteRequest(request, NOW);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const { offers } = result.response;
+    expect(result.response).toMatchObject({ tariffId: "DEMO-2026-1", quotedAt: NOW.toISOString() });
+    expect(offers.length).toBeGreaterThan(0);
+    expect(offers.length).toBeLessThanOrEqual(4);
+    expect(offers[0]!.badges).toContain("recommended");
+    for (const offer of offers) {
+      expect(offer.offerId).toMatch(/^OF-[0-9A-F]{8}$/);
+      expect(offer.flights.length).toBeGreaterThan(0);
+      expect(offer.transitMin).toBeGreaterThan(0);
+      expect(new Date(offer.deliveryAt).getTime()).toBeGreaterThan(
+        new Date(offer.pickupAt).getTime(),
+      );
+      const sum = offer.price.lines.reduce((total, line) => total + line.amount, 0);
+      expect(offer.price.total).toBeCloseTo(sum, 2);
+    }
+    expect(JSON.stringify(result.response)).not.toContain('"cost"');
+  });
+
+  it("nimmt die Angebotsnummer im Buchungsauftrag an", () => {
+    const quoted = parseQuoteRequest(request, NOW);
+    if (!quoted.ok) throw new Error("keine Angebote");
+    const offerId = quoted.response.offers[0]!.offerId;
+    const booked = parseBookingOrder({ ...order, offerId }, NOW);
+    expect(booked.ok && booked.ack.order.offerId).toBe(offerId);
+
+    const plain = parseBookingOrder(order, NOW);
+    expect(plain.ok && "offerId" in plain.ack.order).toBe(false);
+
+    const broken = parseBookingOrder({ ...order, offerId: "billig" }, NOW);
+    expect(broken.ok).toBe(false);
+    if (broken.ok) return;
+    expect(broken.problem.errors).toEqual([expect.objectContaining({ field: "offerId" })]);
+  });
+
+  it("lehnt unbekannte Studien, fremde Versender und vergangene Zeiten ab", () => {
+    const fields = (body: object) => {
+      const result = parseQuoteRequest(body, NOW);
+      return result.ok ? [] : result.problem.errors.map((error) => error.field);
+    };
+    expect(fields({ ...request, protocol: "XXX-000" })).toEqual(["protocol"]);
+    expect(fields({ ...request, originCode: "DE-002" })).toEqual(["originCode"]);
+    expect(fields({ ...request, readyAt: "2026-12-09T08:00:00Z" })).toEqual(["readyAt"]);
+    expect(fields({})).toEqual(["protocol", "originCode", "readyAt"]);
   });
 });

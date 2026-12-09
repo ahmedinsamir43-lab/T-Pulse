@@ -16,6 +16,7 @@ manipulationserkennbarer Audit Trail.
 | M1          | Fundament, Stammdaten, Rollen (RBAC), Buchung, Schnittstellen, Audit Trail, Karte | fertig  |
 | M2          | Multi-Leg-Routing, Haltezeit-Budget, Störungs-Engine, Re-Icing-Vorschläge         | fertig  |
 | M3          | Live-Simulation, Telemetrie-Chart, Predictive Alerts, Demo-Trigger, Weltrouten    | fertig  |
+| M3+         | Preisauskunft, Angebote wie auf einer Buchungsplattform, Kostentransparenz        | fertig  |
 | M4          | GDP-Bericht (Druck/PDF), Cloud-Run-Deployment, Feinschliff                        | geplant |
 
 ## Start
@@ -114,10 +115,32 @@ Abflugzeiten erfunden. Eine vollautomatische Flugumbuchung wird bewusst nicht si
 
 Messwerte sind simuliert (vereinfachtes Wärmemodell), keine Daten realer Geräte.
 
+## Preise, Angebote und Kosten
+
+- **Anfragen und buchen wie auf einer Buchungsplattform** – Die Buchungsseite zeigt zu Studie,
+  Versender und Abholzeit bis zu vier buchbare Transportketten: Empfehlung, schnellste und
+  günstigste Kette sowie spätere Abholungen, jeweils mit Weg, Flügen, Abhol- und Zustellzeit,
+  Haltezeit-Reserve und Nettopreis. Gebucht wird genau das gewählte Angebot zum angezeigten Preis.
+- **Preis im Detail** – Jede Position der Kalkulation entspricht einem Schritt der Kette oder einer
+  gebuchten Leistung: Verpackung, Datenlogger, Abholung, Exportabfertigung, Luftfracht je Flug,
+  Umladung, Re-Icing, Importverzollung, Zustellung, Überwachung; dazu Zuschläge für Express, Nacht,
+  Wochenende und Trockeneis (Gefahrgut).
+- **Kosten an der Sendung** – Die Karte „Kosten“ zeigt die gebuchte Kalkulation, die Mehr- oder
+  Minderkosten jeder Umplanung und den aktuellen Auftragswert. Handlungsoptionen der Engine nennen
+  ihre Kosten, bevor die Leitstelle entscheidet (z. B. Re-Icing +140 €, Umbuchung je Flug 80 €).
+- **Wer was sieht** – Studienzentrum und Sponsor sehen Preise und buchen für eigene Abgänge bzw.
+  eigene Studien. Einstandskosten und Deckungsbeitrag sieht nur die Leitstelle.
+- **Schnittstelle** – `POST /api/v1/quotes` liefert dieselben Angebote für Kundensysteme; die
+  Angebotsnummer kann als `offerId` im Buchungsauftrag mitgegeben werden.
+
+Der Tarif (`src/data/tariff.ts`, „DEMO-2026-1“) ist erfunden: keine Marktpreise und kein Angebot
+der TSafe Logistics GmbH. Alle Beträge netto in Euro.
+
 ## Schnittstellen
 
 | Methode | Pfad                                 | Zweck                                                    |
 | ------- | ------------------------------------ | -------------------------------------------------------- |
+| POST    | `/api/v1/quotes`                     | Preisauskunft: buchbare Angebote mit Zeitplan und Preis  |
 | POST    | `/api/v1/bookings`                   | Buchungsauftrag aus IWRS oder SAP prüfen und bestätigen  |
 | POST    | `/api/v1/telemetry`                  | Webhook für Datenlogger-Messungen (optional HMAC-SHA256) |
 | GET     | `/api/v1/telemetry/{deviceId}?since` | Gepufferte Messungen eines Geräts abrufen (Pull)         |
@@ -140,16 +163,24 @@ curl -X POST http://localhost:3000/api/v1/telemetry \
   -d '{"deviceId":"RTC-240117","messageId":"m-1","sentAt":"2026-12-09T10:00:00Z","readings":[{"seq":1,"recordedAt":"2026-12-09T10:00:00Z","temperatureC":5.1}]}'
 ```
 
+Preisauskunft:
+
+```bash
+curl -X POST http://localhost:3000/api/v1/quotes \
+  -H 'content-type: application/json' \
+  -d '{"protocol":"HLX-ONC-301","originCode":"DE-001","readyAt":"2027-01-12T08:00:00Z"}'
+```
+
 ## Aufbau
 
 ```
 src/
   engine/        reine TypeScript-Logik ohne Framework: Typen, RBAC, Buchung, Routing, Störungen,
-                 Fortschritt, Telemetrie (Wärmemodell), Warnungen, Simulation, Audit, Geo,
-                 Zeitzonen, SHA-256
-  data/          Stammdaten, Demo-Flugplan und vorab berechnete Straßenrouten
-  integrations/  Verträge und Validierung für IWRS/SAP-Buchung und Datenlogger, simulierter
-                 Logger, OpenAPI
+                 Preise und Angebote, Fortschritt, Telemetrie (Wärmemodell), Warnungen,
+                 Simulation, Audit, Geo, Zeitzonen, SHA-256
+  data/          Stammdaten, Demo-Flugplan, Demo-Tarif und vorab berechnete Straßenrouten
+  integrations/  Verträge und Validierung für Preisauskunft, IWRS/SAP-Buchung und Datenlogger,
+                 simulierter Logger, OpenAPI
   server/        serverseitiger Telemetrie-Puffer
   store/         Zustand-Store (Persistenz im localStorage des Browsers), Simulationsuhr
   i18n/          Texte Deutsch/Englisch

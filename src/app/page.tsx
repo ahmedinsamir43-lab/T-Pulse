@@ -8,6 +8,7 @@ import {
   Route,
   ShieldAlert,
   ShieldCheck,
+  Wallet,
 } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useMemo } from "react";
@@ -20,8 +21,10 @@ import { Card } from "@/components/ui/Card";
 import { LOGGER_DEVICES } from "@/data/equipment";
 import { whereabouts } from "@/engine/progress";
 import { can } from "@/engine/rbac";
+import { currentTotal } from "@/engine/pricing";
 import { planOf } from "@/engine/routing";
 import { useT } from "@/i18n/useT";
+import { formatMoney } from "@/lib/format";
 import { useApp } from "@/store";
 import { useNow } from "@/store/clock";
 import { useVisibleShipments } from "@/store/selectors";
@@ -97,6 +100,9 @@ export default function ControlTowerPage() {
       }).length,
     [shipments],
   );
+  // Transportkosten der sichtbaren Sendungen (ohne stornierte), netto
+  const priced = shipments.filter((s) => s.price && s.status !== "cancelled");
+  const spend = priced.reduce((sum, s) => sum + (s.price ? currentTotal(s.price).total : 0), 0);
   const devicesInUse = new Set(
     allShipments
       .filter((s) => s.status === "booked" || s.status === "in_transit")
@@ -165,9 +171,10 @@ export default function ControlTowerPage() {
           />
         ) : (
           <Kpi
-            label={t("kpi.total")}
-            value={shipments.length}
-            icon={<PackageOpen className="h-4 w-4" aria-hidden />}
+            label={t("kpi.spend")}
+            value={formatMoney(spend, lang)}
+            hint={t("kpi.spendHint", { count: priced.length })}
+            icon={<Wallet className="h-4 w-4" aria-hidden />}
           />
         )}
       </div>

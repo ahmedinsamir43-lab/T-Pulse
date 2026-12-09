@@ -12,6 +12,7 @@ import { TelemetryCard } from "@/components/live/TelemetryCard";
 import { liveTone, remainingText, whereText } from "@/components/live/where";
 import { RouteMap } from "@/components/map/RouteMap";
 import { stepIdLabel, stepTitle } from "@/components/route/describe";
+import { CostCard } from "@/components/price/CostCard";
 import { DisruptionPanel } from "@/components/route/DisruptionPanel";
 import { HoldBudget } from "@/components/route/HoldBudget";
 import { ProposalList } from "@/components/route/ProposalList";
@@ -326,9 +327,14 @@ export default function ShipmentPage() {
               </dl>
               <RouteTimeline shipment={shipment} plan={plan} now={now} />
             </Card>
-            <Card title={t("hold.title")} subtitle={t("hold.subtitle")}>
-              <HoldBudget shipment={shipment} plan={plan} />
-            </Card>
+            <div className="flex min-w-0 flex-col gap-6">
+              <Card title={t("hold.title")} subtitle={t("hold.subtitle")}>
+                <HoldBudget shipment={shipment} plan={plan} />
+              </Card>
+              {shipment.price && can(role, "price.view") && (
+                <CostCard price={shipment.price} cancelled={shipment.status === "cancelled"} />
+              )}
+            </div>
           </div>
 
           <Card

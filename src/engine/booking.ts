@@ -21,6 +21,7 @@ import type {
 } from "./types";
 
 export type BookingError =
+  | "offer_unavailable"
   | "origin_not_in_study"
   | "subject_required"
   | "kits_required"
@@ -36,6 +37,8 @@ export interface BookingInput {
   remarks?: string;
   source: BookingSource;
   references?: Shipment["references"];
+  /** Gewähltes Angebot; ohne Angabe gilt die Empfehlung der Engine */
+  offerId?: string;
 }
 
 /** Alles, was sich aus der Wahl der Studie ergibt. */
@@ -169,5 +172,38 @@ export function createShipment(
     status: "booked",
     references: { ...input.references },
     remarks: input.remarks?.trim() || undefined,
+  };
+}
+
+/**
+ * Sendungsentwurf für eine Preisanfrage: trägt alles, was die Planung braucht, belegt aber
+ * weder Sendungsnummer noch Datenlogger.
+ */
+export function draftShipment(
+  studyId: string,
+  originOrgId: string,
+  readyAt: Iso,
+  now: Date,
+): Shipment {
+  const study = getStudy(studyId);
+  const packaging = getPackaging(study.packagingId);
+  return {
+    id: "ANFRAGE",
+    studyId: study.id,
+    originOrgId,
+    destOrgId: study.destOrgId,
+    source: "manual",
+    createdAt: now.toISOString(),
+    createdByRole: "system",
+    readyAt,
+    kitNumbers: [],
+    packagingId: packaging.id,
+    minC: packaging.minC,
+    maxC: packaging.maxC,
+    holdTimeH: packaging.holdTimeH,
+    loggerTypeId: study.loggerTypeId,
+    loggerDeviceId: "",
+    status: "booked",
+    references: {},
   };
 }

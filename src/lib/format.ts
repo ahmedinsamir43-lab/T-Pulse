@@ -71,3 +71,15 @@ export function formatDuration(totalMin: number, lang: Lang): string {
   }
   return `${sign}${hours} h${rest ? ` ${rest} min` : ""}`;
 }
+
+/** Geldbetrag, z. B. „1.496,13 €“. */
+export function formatMoney(value: number, lang: Lang, currency = "EUR"): string {
+  return new Intl.NumberFormat(LOCALE[lang], { style: "currency", currency }).format(value);
+}
+
+/** Mehr- oder Minderbetrag mit Vorzeichen, z. B. „+185,00 €“ oder „−40,00 €“. */
+export function formatMoneyDelta(value: number, lang: Lang, currency = "EUR"): string {
+  const amount = formatMoney(Math.abs(value), lang, currency);
+  if (value === 0) return `±${amount}`;
+  return `${value > 0 ? "+" : "−"}${amount}`;
+}

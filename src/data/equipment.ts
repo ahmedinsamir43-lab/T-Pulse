@@ -17,6 +17,7 @@ export const PACKAGING: PackagingType[] = [
     coolant: "pcm",
     reicable: true,
     payloadL: 12,
+    chargeableKg: 14,
     qualification: {
       de: "Qualifiziert gegen Sommer- und Winterprofil (angelehnt an ISTA 7D)",
       en: "Qualified against summer and winter profile (based on ISTA 7D)",
@@ -31,6 +32,7 @@ export const PACKAGING: PackagingType[] = [
     coolant: "pcm",
     reicable: true,
     payloadL: 28,
+    chargeableKg: 21,
     qualification: {
       de: "Qualifiziert gegen Sommer- und Winterprofil (angelehnt an ISTA 7D)",
       en: "Qualified against summer and winter profile (based on ISTA 7D)",
@@ -46,6 +48,7 @@ export const PACKAGING: PackagingType[] = [
     reicable: true,
     payloadL: 18,
     dryIceKg: 22,
+    chargeableKg: 34,
     qualification: {
       de: "UN 1845, Gefahrgutklasse 9; Luftfracht nach IATA-DGR, Verpackungsanweisung 954",
       en: "UN 1845, class 9; air freight per IATA DGR packing instruction 954",

@@ -62,6 +62,8 @@ export interface PackagingType {
   payloadL: number;
   /** Trockeneis-Füllmenge in kg (UN 1845) */
   dryIceKg?: number;
+  /** Frachtpflichtiges Gewicht in kg (größerer Wert aus Brutto- und Volumengewicht) */
+  chargeableKg: number;
   qualification: L10n;
 }
 
@@ -175,6 +177,85 @@ export interface Shipment {
   disruptions?: Disruption[];
   /** Warnungen in der Reihenfolge ihres Auftretens; Quittierungen bleiben erhalten */
   alerts?: Alert[];
+  /** Bei der Buchung bestätigter Preis und spätere Mehr- oder Minderkosten */
+  price?: BookedPrice;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Preise und Angebote
+// ---------------------------------------------------------------------------------------------
+
+export type PriceCode =
+  | "packaging"
+  | "logger"
+  | "monitoring"
+  | "first_mile"
+  | "night_pickup"
+  | "weekend_pickup"
+  | "express"
+  | "export"
+  | "air"
+  | "fuel_security"
+  | "dry_ice_dg"
+  | "transfer"
+  | "reicing"
+  | "import"
+  | "last_mile"
+  | "rebooking";
+
+export type PriceGroup = "equipment" | "road" | "air" | "handling" | "service";
+
+/** Eine Position der Kalkulation. Beträge netto in der Währung des Tarifs. */
+export interface PriceLine {
+  /** Eindeutig je Kalkulation, z. B. air:tpx401 oder import:bos */
+  key: string;
+  code: PriceCode;
+  group: PriceGroup;
+  nodeId?: string;
+  flightNo?: string;
+  /** Menge zur Position: Kilometer oder frachtpflichtige Kilogramm */
+  qty?: number;
+  amount: number;
+  /** Einstandskosten; nur für die Leitstelle sichtbar */
+  cost?: number;
+}
+
+export interface Quote {
+  tariffId: string;
+  currency: "EUR";
+  chargeableKg: number;
+  lines: PriceLine[];
+  total: number;
+  cost?: number;
+}
+
+/** Mehr- oder Minderkosten einer bestätigten Umplanung. */
+export interface PriceChange {
+  at: Iso;
+  /** Planstand, der mit der Umplanung entstand */
+  version: number;
+  lines: PriceLine[];
+  total: number;
+  cost?: number;
+}
+
+export interface BookedPrice extends Quote {
+  quotedAt: Iso;
+  offerId: string;
+  badges: OfferBadge[];
+  changes?: PriceChange[];
+}
+
+export type OfferBadge = "recommended" | "fastest" | "cheapest";
+
+/** Buchbares Angebot: eine Transportkette mit Zeitplan und Preis. */
+export interface Offer {
+  id: string;
+  itinerary: Itinerary;
+  pickupAt: Iso;
+  plan: RoutePlan;
+  quote: Quote;
+  badges: OfferBadge[];
 }
 
 // ---------------------------------------------------------------------------------------------

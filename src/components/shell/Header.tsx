@@ -30,7 +30,7 @@ export function Header() {
       : pathname.startsWith(href);
 
   return (
-    <header className="glass no-print sticky top-0 z-[1100] border-b border-line">
+    <header className="glass no-print relative z-[1100] border-b border-line md:sticky md:top-0">
       <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3 sm:px-6">
         <Link href="/" className="flex items-center gap-3">
           <Logo className="h-10 w-10 shrink-0" />

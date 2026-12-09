@@ -25,6 +25,7 @@ import type {
   FlightRef,
   FlightService,
   HoldSegment,
+  Iso,
   Itinerary,
   NetworkNode,
   PlanIssue,
@@ -682,6 +683,36 @@ function compare(a: Candidate, b: Candidate): number {
   );
 }
 
+/** Eine planbare Transportkette mit ihrem Zeitplan. */
+export interface PlanChoice {
+  itinerary: Itinerary;
+  pickupAt: Iso;
+  plan: RoutePlan;
+}
+
+/** Kennung eines Wegs einschließlich Abholzeit; gleich für gleiche Ketten. */
+export function choiceKey(choice: Pick<PlanChoice, "itinerary" | "pickupAt">): string {
+  return signature(choice.itinerary, choice.pickupAt);
+}
+
+/**
+ * Alle Transportketten auf der Relation der Studie, die beste zuerst: sicher vor unsicher,
+ * ohne Re-Icing vor mit, frühe Zustellung vor später, direkt vor Umladung.
+ */
+export function planChoices(shipment: Shipment): PlanChoice[] {
+  const study = getStudy(shipment.studyId);
+  return candidates(shipment, {
+    frozen: [],
+    fixedPickup: null,
+    minPickup: ms(shipment.readyAt),
+    roadRouteIds: [undefined],
+    baseReicing: [],
+    minGroundIndex: 0,
+    destAirportIds: [study.lane.destAirportId],
+    disruptions: [],
+  }).sort(compare);
+}
+
 export class NoRouteError extends Error {
   constructor(shipmentId: string) {
     super(`Keine Flugverbindung für ${shipmentId} im Planungshorizont`);
@@ -693,18 +724,7 @@ export class NoRouteError extends Error {
  * Die Abholung wird passend zum Flug gelegt, damit die Haltezeit nicht am Boden verstreicht.
  */
 export function planInitial(shipment: Shipment): RouteState {
-  const study = getStudy(shipment.studyId);
-  const found = candidates(shipment, {
-    frozen: [],
-    fixedPickup: null,
-    minPickup: ms(shipment.readyAt),
-    roadRouteIds: [undefined],
-    baseReicing: [],
-    minGroundIndex: 0,
-    destAirportIds: [study.lane.destAirportId],
-    disruptions: [],
-  }).sort(compare);
-  const best = found[0];
+  const best = planChoices(shipment)[0];
   if (!best) throw new NoRouteError(shipment.id);
   return {
     version: 1,

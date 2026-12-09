@@ -27,15 +27,10 @@ import {
   PRESETS,
   type DisruptionPreset,
 } from "@/engine/disruptions";
+import { findOffer, offersFor, proposalCharge } from "@/engine/offers";
+import { currentTotal } from "@/engine/pricing";
 import { actorLabel, can, projectShipment } from "@/engine/rbac";
-import {
-  activeDisruptions,
-  NoRouteError,
-  planInitial,
-  planOf,
-  proposeOptions,
-  routeSummary,
-} from "@/engine/routing";
+import { activeDisruptions, planOf, proposeOptions, routeSummary } from "@/engine/routing";
 import { advance, clearable, type SimEvent } from "@/engine/simulation";
 import { zonedToUtc } from "@/engine/time";
 import type { Alert, AuditEntry, Itinerary, Lang, Role, Session, Shipment } from "@/engine/types";
@@ -101,14 +96,27 @@ function flightNumbers(itinerary: Itinerary): string {
   return itinerary.flights.map((flight) => getService(flight.serviceId).flightNo).join(", ");
 }
 
-/** Erstplanung der Transportkette; ohne Flugverbindung bleibt die Sendung ungeplant. */
-function withRoute(shipment: Shipment): Shipment {
-  try {
-    return { ...shipment, route: planInitial(shipment) };
-  } catch (error) {
-    if (error instanceof NoRouteError) return shipment;
-    throw error;
-  }
+/**
+ * Erstplanung und Preis der Transportkette: das gewählte Angebot, sonst die Empfehlung der
+ * Engine. Ohne Flugverbindung bleibt die Sendung ungeplant und ohne Preis.
+ */
+function withRoute(shipment: Shipment, at: Date, offerId?: string): Shipment {
+  const requestedAt = at.getTime();
+  const offer = offerId
+    ? findOffer(shipment, requestedAt, offerId)
+    : offersFor(shipment, requestedAt).find((item) => item.badges.includes("recommended"));
+  if (offerId && !offer) throw new BookingRejected(["offer_unavailable"]);
+  if (!offer?.plan.eta) return shipment;
+  return {
+    ...shipment,
+    route: {
+      version: 1,
+      itinerary: offer.itinerary,
+      pickupAt: offer.pickupAt,
+      originalEta: offer.plan.eta,
+    },
+    price: { ...offer.quote, quotedAt: at.toISOString(), offerId: offer.id, badges: offer.badges },
+  };
 }
 
 function routeDetails(shipment: Shipment): AuditEntry["details"] {
@@ -337,7 +345,7 @@ function seed(lang: Lang, current: Date): Pick<PersistedState, "shipments" | "au
 
   for (const item of seeds) {
     catchUp(item.at);
-    const shipment = withRoute(createShipment(item.input, shipments, item.at, item.role));
+    const shipment = withRoute(createShipment(item.input, shipments, item.at, item.role), item.at);
     shipments = [...shipments, shipment];
     audit = appendAudit(audit, {
       at: item.at.toISOString(),
@@ -374,12 +382,24 @@ function bookingDetails(shipment: Shipment): AuditEntry["details"] {
     subject: shipment.subject?.pseudonym ?? null,
     readyAt: shipment.readyAt,
     source: shipment.source,
+    // Bestätigter Nettopreis laut Tarif; Einstandskosten stehen nicht im Audit Trail
+    offer: shipment.price?.offerId ?? null,
+    priceNet: shipment.price?.total ?? null,
+    currency: shipment.price?.currency ?? null,
+    tariff: shipment.price?.tariffId ?? null,
     reference:
       shipment.references.iwrsOrderId ??
       shipment.references.sapDeliveryNo ??
       shipment.references.bookingRef ??
       null,
   };
+}
+
+/** Ein Zentrum bucht nur eigene Abgänge, ein Sponsor nur für seine Studien. */
+function mayBookFor(session: Session, studyId: string, originOrgId: string): boolean {
+  if (session.role === "site") return originOrgId === session.siteOrgId;
+  if (session.role === "sponsor") return getStudy(studyId).sponsorId === session.sponsorOrgId;
+  return true;
 }
 
 export const useApp = create<AppState>()(
@@ -399,7 +419,11 @@ export const useApp = create<AppState>()(
       ): BookResult => {
         const now = simDate();
         try {
-          const shipment = withRoute(createShipment(input, get().shipments, now, role));
+          const shipment = withRoute(
+            createShipment(input, get().shipments, now, role),
+            now,
+            input.offerId,
+          );
           let audit = appendAudit(get().audit, {
             at: now.toISOString(),
             actorRole: role,
@@ -487,7 +511,7 @@ export const useApp = create<AppState>()(
         book: (input, reason) => {
           const { session } = get();
           if (!can(session.role, "shipment.book")) return { ok: false, errors: ["forbidden"] };
-          if (session.role === "site" && input.originOrgId !== session.siteOrgId) {
+          if (!mayBookFor(session, input.studyId, input.originOrgId)) {
             return { ok: false, errors: ["forbidden"] };
           }
           return store({ ...input, source: "manual" }, session.role, actorLabel(session), reason);
@@ -497,6 +521,9 @@ export const useApp = create<AppState>()(
           const { session, lang } = get();
           if (!can(session.role, "shipment.book_api")) return { ok: false, errors: ["forbidden"] };
           const { order } = ack;
+          if (!mayBookFor(session, order.studyId, order.originOrgId)) {
+            return { ok: false, errors: ["forbidden"] };
+          }
           return store(
             {
               studyId: order.studyId,
@@ -507,6 +534,7 @@ export const useApp = create<AppState>()(
               remarks: order.remarks,
               source: order.source,
               references: order.references,
+              offerId: order.offerId,
             },
             "system",
             order.source === "api_sap" ? "SAP API" : "IWRS API",
@@ -640,15 +668,28 @@ export const useApp = create<AppState>()(
           const proposal = proposeOptions(shipment, simMs()).find((item) => item.id === proposalId);
           if (!proposal) return false;
           const before = planOf(shipment);
-          const updated: Shipment = {
+          const version = shipment.route.version + 1;
+          const rerouted: Shipment = {
             ...shipment,
             route: {
               ...shipment.route,
-              version: shipment.route.version + 1,
+              version,
               itinerary: proposal.itinerary,
               pickupAt: proposal.pickupAt,
             },
           };
+          // Mehr- oder Minderkosten der Umplanung gegenüber dem bisherigen Weg
+          const charge = proposalCharge(shipment, proposal, simDate().toISOString());
+          const updated: Shipment =
+            shipment.price && charge
+              ? {
+                  ...rerouted,
+                  price: {
+                    ...shipment.price,
+                    changes: [...(shipment.price.changes ?? []), charge],
+                  },
+                }
+              : rerouted;
           commit({
             shipments: shipments.map((item) => (item.id === shipmentId ? updated : item)),
             audit: log({
@@ -664,6 +705,8 @@ export const useApp = create<AppState>()(
                 previousRoute: before ? routeSummary(shipment, before.itinerary, REICING) : null,
                 previousFlights: flightNumbers(shipment.route.itinerary),
                 previousRisk: before?.risk ?? null,
+                priceDelta: charge?.total ?? null,
+                priceNet: updated.price ? currentTotal(updated.price).total : null,
               },
             }),
           });
@@ -752,9 +795,10 @@ export const useApp = create<AppState>()(
     },
     {
       name: "tpulse:state:v1",
-      // Stand 2: Simulationsuhr. Ältere Demobestände werden verworfen und neu angelegt.
-      version: 2,
-      migrate: (persisted, version) => (version < 2 ? {} : persisted) as PersistedState,
+      // Stand 2: Simulationsuhr, Stand 3: Preise. Ältere Demobestände werden verworfen und neu
+      // angelegt.
+      version: 3,
+      migrate: (persisted, version) => (version < 3 ? {} : persisted) as PersistedState,
       storage: createJSONStorage(() => localStorage),
       skipHydration: true,
       partialize: (state): PersistedState => ({

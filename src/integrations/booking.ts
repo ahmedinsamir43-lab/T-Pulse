@@ -23,6 +23,8 @@ export interface InboundBookingOrder {
   kitNumbers: string[];
   readyAt: Iso;
   remarks?: string;
+  /** Angebotsnummer aus POST /api/v1/quotes; ohne Angabe gilt die Empfehlung */
+  offerId?: string;
 }
 
 export interface NormalizedOrder {
@@ -34,6 +36,7 @@ export interface NormalizedOrder {
   source: BookingSource;
   references: { iwrsOrderId?: string; sapDeliveryNo?: string; bookingRef: string };
   remarks?: string;
+  offerId?: string;
 }
 
 export interface BookingAck {
@@ -57,6 +60,8 @@ export interface ApiProblem {
 }
 
 const isString = (value: unknown): value is string => typeof value === "string";
+/** Form einer Angebotsnummer, wie sie die Preisauskunft vergibt */
+export const OFFER_ID = /^OF-[0-9A-F]{8}$/;
 
 /**
  * Die Demo rechnet in Simulationszeit. Mit diesem Kopf nennt die Oberfläche dem Server ihre
@@ -126,6 +131,10 @@ export function parseBookingOrder(
     add("readyAt", "in_past", "Pickup readiness lies in the past");
   }
 
+  const offerId = isString(input.offerId) ? input.offerId.trim() : "";
+  if (offerId && !OFFER_ID.test(offerId))
+    add("offerId", "invalid", "Offer id as returned by /quotes");
+
   if (errors.length > 0 || !study || !origin) {
     return {
       ok: false,
@@ -159,6 +168,7 @@ export function parseBookingOrder(
         remarks: isString(input.remarks)
           ? input.remarks.trim().slice(0, 500) || undefined
           : undefined,
+        ...(offerId ? { offerId } : {}),
       },
     },
   };

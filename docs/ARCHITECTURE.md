@@ -27,7 +27,10 @@ erreicht. Auch die Leitstelle arbeitet nur mit dem Pseudonym (Subject-ID).
 Ein Studienzentrum sieht die Sendungen, die es versendet, und die, die es empfängt
 (Prüfpräparate); ein Sponsor die Sendungen seiner Studien. Beide verfolgen Position,
 Meilensteine, Telemetrie und Warnungen live, melden aber keine Störungen, planen nicht um und
-quittieren keine Warnungen.
+quittieren keine Warnungen. Beide fragen Preise an und buchen: das Zentrum seine eigenen Abgänge,
+der Sponsor für die Versender seiner Studien (er sieht dabei nur Pseudonyme). Preise sehen alle
+Rollen (`price.view`), Einstandskosten und Deckungsbeitrag nur die Leitstelle (`cost.view`);
+`projectShipment` entfernt die Kosten aus dem Datensatz der Kunden.
 
 Grenze der Demo: Der Rollenumschalter ersetzt keine Anmeldung. Alle Daten liegen im selben
 Browser-Speicher; die Projektion zeigt das Zielverhalten, ist aber keine Zugriffskontrolle gegen
@@ -48,7 +51,8 @@ Speicher (WORM), vertrauenswürdige Zeitquelle und eine validierte Systemumgebun
 ## Buchung
 
 `src/engine/booking.ts` belegt eine Buchung aus den Stammdaten der Studie vor (Relation, Verpackung,
-Loggertyp, Zentrallabor) und weist den nächsten freien Datenlogger aus dem Pool zu. Das Auto-Booking
+Loggertyp, Zentrallabor) und weist den nächsten freien Datenlogger aus dem Pool zu. Zur Anfrage
+zeigt die Maske buchbare Angebote mit Preis (siehe „Preise und Angebote“). Das Auto-Booking
 sendet einen Auftrag im Format `InboundBookingOrder` an `POST /api/v1/bookings`. Der Server prüft
 Studie, Zentrum, Zeitfenster und Pflichtfelder und antwortet mit einer Buchungsbestätigung; die
 Sendung selbst legt der Browser im Store an, weil die Demo keine serverseitige Persistenz hat.
@@ -199,6 +203,40 @@ lang nicht bewertet. Warnungen ab „Warnung“ quittiert die Leitstelle mit ein
 **Demo-Uhr der Buchungsschnittstelle.** Die Buchungsmaske sendet die Simulationszeit im Header
 `X-TPulse-Demo-Clock`; `POST /api/v1/bookings` prüft „abholbereit ab“ gegen diese Zeit. Mit
 `TPULSE_DEMO_CLOCK=off` wird der Header ignoriert.
+
+## Preise und Angebote
+
+**Kalkulation.** `engine/pricing.ts` leitet den Preis aus der Transportkette ab: `quoteFor` erzeugt
+je Schritt des Plans eine Position (Straße nach Kilometern, Luftfracht je Flug nach Entfernungsband
+und frachtpflichtigem Gewicht, Abfertigung, Umladung, Re-Icing, Verzollung) und ergänzt Verpackung,
+Datenlogger, Überwachung sowie Zuschläge (Express bei weniger als 12 h Vorlauf, Nacht- und
+Wochenendabholung nach Ortszeit des Versenders, Gefahrgut bei Trockeneis). Jede Position trägt
+Preis und angenommenen Einstand. Die Sätze stehen in `data/tariff.ts`.
+
+**Angebote.** `engine/offers.ts` bepreist alle Ketten, die die Routing-Engine für die Anfrage
+findet, und wählt höchstens vier aus: Empfehlung der Engine, schnellste, günstigste und spätere
+Abflüge. Angeboten werden nur Ketten der besten erreichbaren Sicherheitsstufe; eine Kette mit
+zu knapper Haltezeit erscheint nicht als günstige Alternative neben einer sicheren. Die
+Angebotsnummer ist ein Hash über Flüge, Re-Icing-Orte und Abholzeit und damit für dieselbe Kette
+stabil. Preise gelten je Fünf-Minuten-Fenster der Uhr, damit angezeigter und gebuchter Preis
+übereinstimmen.
+
+**Buchung.** Die Buchung nennt die Angebotsnummer; der Store berechnet das Angebot erneut und
+lehnt ab, wenn es nicht mehr existiert (`offer_unavailable`). Ohne Nummer wird die Empfehlung
+gebucht. Der gebuchte Preis liegt an der Sendung (`shipment.price`) und im Audit-Eintrag.
+
+**Umplanung.** `proposalCharge` vergleicht die bisherige mit der neuen Kette, jeweils ohne die
+laufenden Störungen: Eine Verspätung ändert den Preis nicht, eine andere Kette schon. Neue
+Leistungen werden berechnet, entfallene gutgeschrieben, je geändertem Flug kommt eine
+Umbuchungsgebühr hinzu; zeitabhängige Zuschläge der ursprünglichen Abholung bleiben. Die Differenz
+wird als `price.changes` je Planstand geführt, der gebuchte Preis bleibt unverändert sichtbar.
+
+**Schnittstelle.** `POST /api/v1/quotes` (`integrations/quotes.ts`) gibt dieselben Angebote ohne
+Einstandskosten aus; `POST /api/v1/bookings` nimmt optional `offerId` an.
+
+Grenzen: Der Tarif ist erfunden und kennt weder kundenspezifische Raten noch Währungen, Steuern,
+Volumengewicht, Kapazitäten oder Stornokosten. Wer die Mehrkosten einer Störung trägt, ist eine
+Vertragsfrage und wird hier nicht entschieden; die Demo weist sie lediglich aus.
 
 ## Herkunft übernommener Logik
 

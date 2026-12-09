@@ -9,7 +9,7 @@ export const OPENAPI = {
     title: "T°Pulse API",
     version: "0.1.0",
     description:
-      "Interfaces of the T°Pulse cold-chain engine: automated bookings (IWRS, SAP) and data logger telemetry. Demo system; data is held in memory.",
+      "Interfaces of the T°Pulse cold-chain engine: price quotes, automated bookings (IWRS, SAP) and data logger telemetry. Demo system; data is held in memory.",
   },
   paths: {
     "/api/v1/bookings": {
@@ -38,6 +38,35 @@ export const OPENAPI = {
           },
           "400": { description: "Invalid JSON", content: json(problem) },
           "422": { description: "Validation failed", content: json(problem) },
+        },
+      },
+    },
+    "/api/v1/quotes": {
+      post: {
+        summary: "Request bookable offers with prices",
+        description:
+          "Returns up to four bookable transport chains for a study and origin: schedule, hold-time margin and net price per line of the demo tariff. Pass an offerId to /api/v1/bookings to book exactly that chain. Offers are computed for the moment of the request; an offer whose pickup or flight has passed is no longer bookable.",
+        parameters: [
+          {
+            name: "X-TPulse-Demo-Clock",
+            in: "header",
+            required: false,
+            description:
+              "Demo only: ISO-8601 time of the simulation clock, used as reference time. Ignored when TPULSE_DEMO_CLOCK=off.",
+            schema: { type: "string", format: "date-time" },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: json({ $ref: "#/components/schemas/QuoteRequest" }),
+        },
+        responses: {
+          "200": {
+            description: "Offers, best first",
+            content: json({ $ref: "#/components/schemas/QuoteResponse" }),
+          },
+          "400": { description: "Invalid JSON", content: json(problem) },
+          "422": { description: "Validation failed or no route", content: json(problem) },
         },
       },
     },
@@ -128,6 +157,78 @@ export const OPENAPI = {
           kitNumbers: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 50 },
           readyAt: { type: "string", format: "date-time" },
           remarks: { type: "string", maxLength: 500 },
+          offerId: {
+            type: "string",
+            pattern: "^OF-[0-9A-F]{8}$",
+            description:
+              "Optional: offer from /api/v1/quotes; without it the recommended chain is booked",
+            example: "OF-3FA91C07",
+          },
+        },
+      },
+      QuoteRequest: {
+        type: "object",
+        required: ["protocol", "originCode", "readyAt"],
+        properties: {
+          protocol: { type: "string", example: "HLX-ONC-301" },
+          originCode: {
+            type: "string",
+            description: "IWRS site number or SAP plant",
+            example: "DE-001",
+          },
+          readyAt: { type: "string", format: "date-time" },
+        },
+      },
+      QuoteResponse: {
+        type: "object",
+        properties: {
+          quotedAt: { type: "string", format: "date-time" },
+          tariffId: { type: "string", example: "DEMO-2026-1" },
+          chargeableKg: { type: "number", example: 21 },
+          offers: {
+            type: "array",
+            maxItems: 4,
+            items: {
+              type: "object",
+              properties: {
+                offerId: { type: "string", example: "OF-3FA91C07" },
+                badges: {
+                  type: "array",
+                  items: { enum: ["recommended", "fastest", "cheapest"] },
+                },
+                route: { type: "string", example: "BER → FRA → BOS" },
+                flights: { type: "array", items: { type: "string" } },
+                pickupAt: { type: "string", format: "date-time" },
+                deliveryAt: { type: "string", format: "date-time" },
+                transitMin: { type: "integer" },
+                holdMarginMin: {
+                  type: ["integer", "null"],
+                  description: "Hold-time reserve at delivery in minutes",
+                },
+                risk: { enum: ["ok", "at_risk", "breach", "missed"] },
+                price: {
+                  type: "object",
+                  properties: {
+                    currency: { const: "EUR" },
+                    total: { type: "number", description: "Net amount" },
+                    lines: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        properties: {
+                          key: { type: "string" },
+                          code: { type: "string", example: "air" },
+                          group: { enum: ["equipment", "road", "air", "handling", "service"] },
+                          qty: { type: "number" },
+                          amount: { type: "number" },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
         },
       },
       BookingAck: {

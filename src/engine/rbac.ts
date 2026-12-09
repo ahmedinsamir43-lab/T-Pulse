@@ -8,6 +8,7 @@
 import { getOrg } from "@/data/network";
 import { getStudy, STUDIES } from "@/data/studies";
 
+import { withoutCost } from "./pricing";
 import type { AuditEntry, Role, Session, Shipment, Study } from "./types";
 
 export type Permission =
@@ -17,18 +18,24 @@ export type Permission =
   | "disruption.report"
   | "route.reroute"
   | "alert.ack"
+  | "price.view"
+  | "cost.view"
   | "patient.view"
   | "network.view_all"
   | "audit.view_all"
   | "interfaces.test";
 
 const MATRIX: Record<Role, readonly Permission[]> = {
-  site: ["shipment.book", "shipment.book_api", "patient.view"],
-  sponsor: [],
+  site: ["shipment.book", "shipment.book_api", "price.view", "patient.view"],
+  // Der Sponsor fragt Preise an und bucht für die eigenen Studien; in laufende Sendungen
+  // greift er nicht ein.
+  sponsor: ["shipment.book", "shipment.book_api", "price.view"],
   control: [
     "shipment.book",
     "shipment.book_api",
     "shipment.cancel",
+    "price.view",
+    "cost.view",
     "disruption.report",
     "route.reroute",
     "alert.ack",
@@ -78,10 +85,21 @@ function mayAccess(session: Session, shipment: Shipment): boolean {
  */
 export function projectShipment(session: Session, shipment: Shipment): Shipment | undefined {
   if (!mayAccess(session, shipment)) return undefined;
-  if (!shipment.subject) return shipment;
+  const priced = projectPrice(session, shipment);
+  if (!priced.subject) return priced;
   const ownSite = session.role === "site" && shipment.originOrgId === session.siteOrgId;
-  if (ownSite && can(session.role, "patient.view")) return shipment;
-  return { ...shipment, subject: { pseudonym: shipment.subject.pseudonym } };
+  if (ownSite && can(session.role, "patient.view")) return priced;
+  return { ...priced, subject: { pseudonym: priced.subject.pseudonym } };
+}
+
+/** Preise sehen alle Beteiligten; die Einstandskosten bleiben in der Leitstelle. */
+function projectPrice(session: Session, shipment: Shipment): Shipment {
+  if (!shipment.price || can(session.role, "cost.view")) return shipment;
+  const price = withoutCost(shipment.price);
+  return {
+    ...shipment,
+    price: { ...price, changes: price.changes?.map((change) => withoutCost(change)) },
+  };
 }
 
 export function visibleShipments(session: Session, shipments: readonly Shipment[]): Shipment[] {

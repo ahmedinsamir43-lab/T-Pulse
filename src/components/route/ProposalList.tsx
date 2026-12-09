@@ -8,10 +8,11 @@ import { Field } from "@/components/ui/Field";
 import { Pill } from "@/components/ui/Pill";
 import { getService, hubNode } from "@/data/flights";
 import { orgNode } from "@/data/network";
+import { proposalCharge } from "@/engine/offers";
 import { routeSummary } from "@/engine/routing";
 import type { Proposal, Shipment } from "@/engine/types";
 import { useT } from "@/i18n/useT";
-import { formatDuration, formatLocal } from "@/lib/format";
+import { formatDuration, formatLocal, formatMoneyDelta } from "@/lib/format";
 import { RISK_KEY, RISK_TONE, TAG_KEY } from "@/lib/labels";
 import { useApp } from "@/store";
 
@@ -63,6 +64,7 @@ export function ProposalList({
           const firstFlight = proposal.itinerary.flights.find(
             (flight) => !current.has(flight.serviceId + flight.dep),
           );
+          const charge = proposalCharge(shipment, proposal, proposal.pickupAt);
           return (
             <li
               key={proposal.id}
@@ -132,6 +134,20 @@ export function ProposalList({
                     {formatDuration(proposal.plan.holdMarginMin ?? 0, lang)}
                   </dd>
                 </div>
+                {charge && (
+                  <div className={row}>
+                    <dt className="text-fg-subtle">{t("proposal.cost")}</dt>
+                    <dd
+                      className={`text-right font-mono text-[13px] font-semibold ${
+                        charge.total > 0 ? "text-warn-text" : "text-good-text"
+                      }`}
+                    >
+                      {charge.total === 0
+                        ? t("proposal.costNone")
+                        : formatMoneyDelta(charge.total, lang)}
+                    </dd>
+                  </div>
+                )}
               </dl>
               <div className="mt-3 flex items-center justify-between gap-2">
                 <Pill tone={RISK_TONE[proposal.plan.risk]}>{t(RISK_KEY[proposal.plan.risk])}</Pill>

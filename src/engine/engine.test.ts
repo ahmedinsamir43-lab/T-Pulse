@@ -219,7 +219,11 @@ describe("rbac", () => {
   it("gibt nur der Leitstelle Storno und den vollen Audit Trail", () => {
     expect(can("control", "shipment.cancel")).toBe(true);
     expect(can("site", "shipment.cancel")).toBe(false);
-    expect(can("sponsor", "shipment.book")).toBe(false);
+    expect(can("sponsor", "shipment.book")).toBe(true);
+    expect(can("sponsor", "disruption.report")).toBe(false);
+    expect(can("sponsor", "cost.view")).toBe(false);
+    expect(can("site", "price.view")).toBe(true);
+    expect(can("control", "cost.view")).toBe(true);
     let log: AuditEntry[] = [];
     for (const [entityType, entityId] of [
       ["shipment", "TP-2026-00001"],

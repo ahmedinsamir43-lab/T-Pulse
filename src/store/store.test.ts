@@ -7,8 +7,12 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { getNode, orgNode } from "@/data/network";
 import { getStudy } from "@/data/studies";
 import { verifyChain } from "@/engine/audit";
+import { draftShipment } from "@/engine/booking";
+import { offersFor, proposalCharge } from "@/engine/offers";
+import { currentTotal } from "@/engine/pricing";
 import { whereabouts } from "@/engine/progress";
-import { planOf } from "@/engine/routing";
+import { visibleShipments } from "@/engine/rbac";
+import { planOf, proposeOptions } from "@/engine/routing";
 import type { Shipment } from "@/engine/types";
 
 import { simMs, useSim } from "./clock";
@@ -181,5 +185,129 @@ describe("Simulationslauf", () => {
     expect(app().reportDisruption(byProtocol("APT-RSP-055").id, "traffic")).toBe(false);
     app().setRole("site");
     expect(app().reportDisruption(byProtocol("HLX-ONC-301").id, "traffic")).toBe(false);
+  });
+});
+
+describe("Preise, Angebote und Buchung", () => {
+  const READY_IN_H = 6;
+  const readyAt = () => new Date(simMs() + READY_IN_H * 3600_000).toISOString();
+  const draftFor = (studyId: string, originOrgId: string) =>
+    draftShipment(studyId, originOrgId, readyAt(), new Date(simMs()));
+  const input = (offerId?: string) => ({
+    studyId: "study-hlx-onc-301",
+    originOrgId: "org-charite",
+    readyAt: readyAt(),
+    kitNumbers: ["KIT-301-09001"],
+    subject: { pseudonym: "DE-001-0142" },
+    source: "manual" as const,
+    offerId,
+  });
+
+  it("weist für jede Sendung des Bestands einen Preis aus", () => {
+    for (const shipment of app().shipments) {
+      expect(shipment.price?.total).toBeGreaterThan(500);
+      expect(shipment.price?.cost).toBeLessThan(shipment.price!.total);
+      expect(shipment.price?.offerId).toMatch(/^OF-/);
+    }
+  });
+
+  it("zeigt Kunden den Preis, die Einstandskosten aber nur der Leitstelle", () => {
+    const { shipments } = app();
+    const helix = visibleShipments(
+      { role: "sponsor", siteOrgId: "org-charite", sponsorOrgId: "org-helix" },
+      shipments,
+    );
+    const site = visibleShipments(
+      { role: "site", siteOrgId: "org-charite", sponsorOrgId: "org-helix" },
+      shipments,
+    );
+    expect(helix.length).toBeGreaterThan(0);
+    expect(site.length).toBeGreaterThan(0);
+    for (const shipment of [...helix, ...site]) {
+      expect(shipment.price?.total).toBeGreaterThan(0);
+      expect(JSON.stringify(shipment.price)).not.toContain('"cost"');
+    }
+    const control = visibleShipments(
+      { role: "control", siteOrgId: "org-charite", sponsorOrgId: "org-helix" },
+      shipments,
+    );
+    expect(control.every((shipment) => shipment.price?.cost !== undefined)).toBe(true);
+  });
+
+  it("bucht genau das gewählte Angebot zum angezeigten Preis", () => {
+    app().setRole("site");
+    const offers = offersFor(draftFor("study-hlx-onc-301", "org-charite"), simMs());
+    const chosen = offers[offers.length - 1]!;
+    expect(offers.length).toBeGreaterThan(1);
+
+    const result = app().book(input(chosen.id), "Planmäßiger Versand gemäß Prüfplan");
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.shipment.price).toMatchObject({
+      offerId: chosen.id,
+      total: chosen.quote.total,
+      tariffId: "DEMO-2026-1",
+    });
+    expect(result.shipment.route).toMatchObject({
+      pickupAt: chosen.pickupAt,
+      itinerary: chosen.itinerary,
+    });
+    const entry = app().audit.find(
+      (item) => item.action === "shipment.book" && item.entityId === result.shipment.id,
+    );
+    expect(entry?.details).toMatchObject({ offer: chosen.id, priceNet: chosen.quote.total });
+    expect(verifyChain(app().audit).ok).toBe(true);
+  });
+
+  it("bucht ohne Auswahl die Empfehlung und lehnt unbekannte Angebote ab", () => {
+    app().setRole("site");
+    const recommended = offersFor(draftFor("study-hlx-onc-301", "org-charite"), simMs())[0]!;
+    const count = app().shipments.length;
+    expect(app().book(input("OF-00000000"), "Planmäßiger Versand")).toEqual({
+      ok: false,
+      errors: ["offer_unavailable"],
+    });
+    expect(app().shipments).toHaveLength(count);
+
+    const result = app().book(input(), "Planmäßiger Versand");
+    expect(result.ok && result.shipment.price?.offerId).toBe(recommended.id);
+  });
+
+  it("lässt den Sponsor für eigene Studien buchen, aber nicht eingreifen", () => {
+    app().setRole("sponsor");
+    const own = app().book(input(), "Buchung durch den Sponsor");
+    expect(own.ok).toBe(true);
+    if (!own.ok) return;
+    // Der Sponsor kennt nur das Pseudonym
+    expect(own.shipment.subject).toEqual({ pseudonym: "DE-001-0142" });
+
+    expect(
+      app().book(
+        { ...input(), studyId: "study-nvr-imm-207", originOrgId: "org-ukf" },
+        "Fremde Studie",
+      ),
+    ).toEqual({ ok: false, errors: ["forbidden"] });
+    expect(app().reportDisruption(own.shipment.id, "traffic")).toBe(false);
+    expect(app().cancel(own.shipment.id, "Sponsor darf nicht stornieren")).toBe(false);
+  });
+
+  it("weist die Mehrkosten einer Umplanung am Auftrag und im Audit Trail aus", () => {
+    const boston = byProtocol("HLX-ONC-301");
+    expect(app().reportDisruption(boston.id, "customs_import")).toBe(true);
+    const disrupted = byProtocol("HLX-ONC-301");
+    const proposal = proposeOptions(disrupted, simMs())[0]!;
+    const expected = proposalCharge(disrupted, proposal, new Date(simMs()).toISOString())!;
+    expect(expected.total).toBeGreaterThan(0);
+
+    expect(
+      app().acceptProposal(boston.id, proposal.id, "Re-Icing in Boston, Kunde ist informiert"),
+    ).toBe(true);
+    const after = byProtocol("HLX-ONC-301");
+    expect(after.price?.changes).toHaveLength(1);
+    expect(after.price?.changes?.[0]).toMatchObject({ version: 2, total: expected.total });
+    expect(after.price?.total).toBe(boston.price?.total);
+    expect(currentTotal(after.price!).total).toBeCloseTo(boston.price!.total + expected.total, 2);
+    const entry = [...app().audit].reverse().find((item) => item.action === "route.reroute");
+    expect(entry?.details).toMatchObject({ priceDelta: expected.total });
   });
 });

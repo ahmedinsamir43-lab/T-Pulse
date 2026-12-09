@@ -4,6 +4,7 @@ import { CheckCircle2, CircleAlert, Lock, PlugZap, Send } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
+import { OfferList } from "@/components/booking/OfferList";
 import { LaneChain } from "@/components/shipments/LaneChain";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -12,7 +13,15 @@ import { JsonBlock } from "@/components/ui/JsonBlock";
 import { Pill } from "@/components/ui/Pill";
 import { getOrg } from "@/data/network";
 import { DEMO_SUBJECTS } from "@/data/studies";
-import { defaultReadyAt, prefill, suggestKitNumber, type BookingError } from "@/engine/booking";
+import {
+  defaultReadyAt,
+  draftShipment,
+  prefill,
+  suggestKitNumber,
+  type BookingError,
+} from "@/engine/booking";
+import { offersFor, QUOTE_STEP_MS } from "@/engine/offers";
+import { withoutCost } from "@/engine/pricing";
 import { can, visibleStudies } from "@/engine/rbac";
 import type { Shipment, Study } from "@/engine/types";
 import type { TKey } from "@/i18n";
@@ -23,8 +32,8 @@ import {
   type BookingAck,
   type InboundBookingOrder,
 } from "@/integrations/booking";
-import { formatTempRange, fromLocalInput, toLocalInput } from "@/lib/format";
-import { simDate } from "@/store/clock";
+import { formatMoney, formatTempRange, fromLocalInput, toLocalInput } from "@/lib/format";
+import { simDate, useNow } from "@/store/clock";
 import { useApp, type BookResult } from "@/store";
 
 const ERROR_KEY: Record<BookingError | "forbidden", TKey> = {
@@ -33,6 +42,7 @@ const ERROR_KEY: Record<BookingError | "forbidden", TKey> = {
   kits_required: "booking.error.kits_required",
   no_logger_available: "booking.error.no_logger_available",
   ready_in_past: "booking.error.ready_in_past",
+  offer_unavailable: "booking.error.offer_unavailable",
   forbidden: "booking.error.forbidden",
 };
 
@@ -188,6 +198,29 @@ function BookingDetails({ study, originOrgId }: { study: Study; originOrgId: str
   const [result, setResult] = useState<BookResult | null>(null);
   const [exchange, setExchange] = useState<Exchange | null>(null);
   const [busy, setBusy] = useState(false);
+  const [offerChoice, setOfferChoice] = useState<string | undefined>(undefined);
+
+  // Angebote zur Anfrage; der Preis gilt je Fünf-Minuten-Fenster der Simulationsuhr
+  const quoteNow = useNow(QUOTE_STEP_MS);
+  const readyIso = fromLocalInput(readyAt);
+  const seeCost = can(session.role, "cost.view");
+  const draft = useMemo(
+    () =>
+      readyIso && new Date(readyIso).getTime() >= quoteNow
+        ? draftShipment(study.id, originOrgId, readyIso, new Date(quoteNow))
+        : undefined,
+    [study, originOrgId, readyIso, quoteNow],
+  );
+  const offers = useMemo(
+    () =>
+      draft
+        ? offersFor(draft, quoteNow).map((offer) =>
+            seeCost ? offer : { ...offer, quote: withoutCost(offer.quote) },
+          )
+        : [],
+    [draft, quoteNow, seeCost],
+  );
+  const offer = offers.find((item) => item.id === offerChoice) ?? offers[0];
 
   const info = useMemo(
     () => prefill(study.id, originOrgId, shipments),
@@ -225,6 +258,7 @@ function BookingDetails({ study, originOrgId }: { study: Study; originOrgId: str
               : undefined,
           remarks,
           source: "manual",
+          offerId: offer?.id,
         },
         t(reasonKey),
       ),
@@ -248,6 +282,7 @@ function BookingDetails({ study, originOrgId }: { study: Study; originOrgId: str
       kitNumbers,
       readyAt: iso,
       remarks: remarks || undefined,
+      offerId: offer?.id,
     };
     try {
       const response = await fetch("/api/v1/bookings", {
@@ -276,100 +311,199 @@ function BookingDetails({ study, originOrgId }: { study: Study; originOrgId: str
   const errors = result && !result.ok ? result.errors : [];
 
   return (
-    <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-      <Card title={t("booking.step2")} subtitle={t("booking.step2Hint")}>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field
-            label={t("booking.readyAt")}
-            htmlFor="readyAt"
-            hint={t("booking.readyAtHint")}
-            error={errors.includes("ready_in_past") ? t(ERROR_KEY.ready_in_past) : undefined}
-          >
-            <input
-              id="readyAt"
-              type="datetime-local"
-              className={INPUT_CLASS}
-              value={readyAt}
-              onChange={(event) => setReadyAt(event.target.value)}
-            />
-          </Field>
-          <Field
-            label={t("booking.kits")}
-            htmlFor="kits"
-            hint={t("booking.kitsHint")}
-            error={errors.includes("kits_required") ? t(ERROR_KEY.kits_required) : undefined}
-          >
-            <input
-              id="kits"
-              className={`${INPUT_CLASS} font-mono`}
-              value={kits}
-              onChange={(event) => setKits(event.target.value)}
-            />
-          </Field>
-          {study.subjectBased && (
+    <>
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+        <Card title={t("booking.step2")} subtitle={t("booking.step2Hint")}>
+          <div className="grid gap-4 sm:grid-cols-2">
             <Field
-              label={t("booking.subject")}
-              htmlFor="subject"
-              hint={showNames ? t("booking.subjectHintSite") : t("booking.subjectHintOther")}
-              error={
-                errors.includes("subject_required") ? t(ERROR_KEY.subject_required) : undefined
-              }
+              label={t("booking.readyAt")}
+              htmlFor="readyAt"
+              hint={t("booking.readyAtHint")}
+              error={errors.includes("ready_in_past") ? t(ERROR_KEY.ready_in_past) : undefined}
             >
-              <select
-                id="subject"
+              <input
+                id="readyAt"
+                type="datetime-local"
                 className={INPUT_CLASS}
-                value={subjectId}
-                onChange={(event) => setSubjectId(event.target.value)}
+                value={readyAt}
+                onChange={(event) => setReadyAt(event.target.value)}
+              />
+            </Field>
+            <Field
+              label={t("booking.kits")}
+              htmlFor="kits"
+              hint={t("booking.kitsHint")}
+              error={errors.includes("kits_required") ? t(ERROR_KEY.kits_required) : undefined}
+            >
+              <input
+                id="kits"
+                className={`${INPUT_CLASS} font-mono`}
+                value={kits}
+                onChange={(event) => setKits(event.target.value)}
+              />
+            </Field>
+            {study.subjectBased && (
+              <Field
+                label={t("booking.subject")}
+                htmlFor="subject"
+                hint={showNames ? t("booking.subjectHintSite") : t("booking.subjectHintOther")}
+                error={
+                  errors.includes("subject_required") ? t(ERROR_KEY.subject_required) : undefined
+                }
               >
-                <option value="">{t("booking.subjectNone")}</option>
-                {subjects.map((item) => (
-                  <option key={item.pseudonym} value={item.pseudonym}>
-                    {showNames ? `${item.name} · ${item.pseudonym}` : item.pseudonym}
+                <select
+                  id="subject"
+                  className={INPUT_CLASS}
+                  value={subjectId}
+                  onChange={(event) => setSubjectId(event.target.value)}
+                >
+                  <option value="">{t("booking.subjectNone")}</option>
+                  {subjects.map((item) => (
+                    <option key={item.pseudonym} value={item.pseudonym}>
+                      {showNames ? `${item.name} · ${item.pseudonym}` : item.pseudonym}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
+            <Field label={t("booking.reason")} htmlFor="reason" hint={t("booking.reasonHint")}>
+              <select
+                id="reason"
+                className={INPUT_CLASS}
+                value={reasonKey}
+                onChange={(event) => setReasonKey(event.target.value as TKey)}
+              >
+                {REASONS.map((key) => (
+                  <option key={key} value={key}>
+                    {t(key)}
                   </option>
                 ))}
               </select>
             </Field>
-          )}
-          <Field label={t("booking.reason")} htmlFor="reason" hint={t("booking.reasonHint")}>
-            <select
-              id="reason"
-              className={INPUT_CLASS}
-              value={reasonKey}
-              onChange={(event) => setReasonKey(event.target.value as TKey)}
-            >
-              {REASONS.map((key) => (
-                <option key={key} value={key}>
-                  {t(key)}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <div className="sm:col-span-2">
-            <Field label={t("booking.remarks")} htmlFor="remarks">
-              <input
-                id="remarks"
-                className={INPUT_CLASS}
-                value={remarks}
-                maxLength={500}
-                onChange={(event) => setRemarks(event.target.value)}
-              />
-            </Field>
+            <div className="sm:col-span-2">
+              <Field label={t("booking.remarks")} htmlFor="remarks">
+                <input
+                  id="remarks"
+                  className={INPUT_CLASS}
+                  value={remarks}
+                  maxLength={500}
+                  onChange={(event) => setRemarks(event.target.value)}
+                />
+              </Field>
+            </div>
           </div>
+        </Card>
+
+        <div className="flex min-w-0 flex-col gap-6">
+          <Card title={t("booking.prefillTitle")} subtitle={t("booking.prefillHint")}>
+            <LaneChain
+              origin={info.originNode}
+              originAirport={info.originAirport}
+              destAirport={info.destAirport}
+              destination={info.destinationNode}
+              labels={{
+                firstMile: t("leg.firstMile"),
+                mainLeg: t("leg.mainLeg"),
+                lastMile: t("leg.lastMile"),
+              }}
+            />
+            <dl className="mt-6 grid gap-x-6 gap-y-4 sm:grid-cols-2">
+              <ReadOnly
+                label={t("field.pickup")}
+                value={info.originNode.address ?? info.originNode.city}
+              />
+              <ReadOnly
+                label={t("field.delivery")}
+                value={`${info.destination.name}, ${info.destinationNode.address ?? info.destinationNode.city}`}
+              />
+              <ReadOnly label={t("field.material")} value={l(study.materialLabel)} />
+              <ReadOnly label={t("field.packaging")} value={l(info.packaging.name)} />
+              <ReadOnly
+                label={t("field.tempRange")}
+                value={
+                  <Pill tone={info.packaging.maxC < 0 ? "cold" : "accent"}>
+                    {formatTempRange(info.packaging.minC, info.packaging.maxC)}
+                  </Pill>
+                }
+              />
+              <ReadOnly
+                label={t("field.holdTime")}
+                value={`${info.packaging.holdTimeH} h${
+                  info.packaging.dryIceKg
+                    ? ` · ${info.packaging.dryIceKg} kg ${t("field.dryIce")}`
+                    : ""
+                }`}
+              />
+              <ReadOnly label={t("field.loggerType")} value={info.loggerType.model} />
+              <ReadOnly
+                label={t("field.loggerId")}
+                mono
+                value={
+                  info.device ? (
+                    info.device.id
+                  ) : (
+                    <span className="font-sans text-bad-text">
+                      {t(ERROR_KEY.no_logger_available)}
+                    </span>
+                  )
+                }
+              />
+              <ReadOnly
+                label={t("field.interval")}
+                value={t("field.intervalValue", {
+                  measure: info.loggerType.measureIntervalMin,
+                  transmit: info.loggerType.transmitIntervalMin ?? "–",
+                })}
+              />
+              <ReadOnly
+                label={t("field.calibration")}
+                value={
+                  info.device
+                    ? new Date(info.device.calibrationValidUntil).toLocaleDateString(
+                        lang === "de" ? "de-DE" : "en-GB",
+                      )
+                    : "–"
+                }
+              />
+            </dl>
+          </Card>
         </div>
+      </div>
+
+      <Card
+        title={t("booking.step3")}
+        subtitle={t("booking.step3Hint")}
+        actions={
+          offer && <Pill tone="idle">{t("offer.tariff", { tariff: offer.quote.tariffId })}</Pill>
+        }
+      >
+        {offers.length > 0 && draft ? (
+          <OfferList
+            draft={draft}
+            offers={offers}
+            selectedId={offer?.id}
+            onSelect={setOfferChoice}
+          />
+        ) : (
+          <p className="text-sm text-fg-muted">{t(draft ? "offer.none" : "offer.needReadyAt")}</p>
+        )}
+        <p className="mt-3 text-xs text-fg-subtle">{t("offer.note")}</p>
 
         <div className="mt-6 flex flex-wrap gap-3">
           <Button
             variant="primary"
             icon={<Send className="h-4 w-4" aria-hidden />}
             onClick={submit}
-            disabled={busy || !info.device}
+            disabled={busy || !info.device || !offer}
           >
-            {t("booking.submit")}
+            {offer
+              ? t("booking.submitPrice", { price: formatMoney(offer.quote.total, lang) })
+              : t("booking.submit")}
           </Button>
           <Button
             icon={<PlugZap className="h-4 w-4 text-violet-text" aria-hidden />}
             onClick={autoBook}
-            disabled={busy || !info.device}
+            disabled={busy || !info.device || !offer}
           >
             {t("booking.auto")}
           </Button>
@@ -393,101 +527,26 @@ function BookingDetails({ study, originOrgId }: { study: Study; originOrgId: str
         </div>
       </Card>
 
-      <div className="flex flex-col gap-6">
-        <Card title={t("booking.prefillTitle")} subtitle={t("booking.prefillHint")}>
-          <LaneChain
-            origin={info.originNode}
-            originAirport={info.originAirport}
-            destAirport={info.destAirport}
-            destination={info.destinationNode}
-            labels={{
-              firstMile: t("leg.firstMile"),
-              mainLeg: t("leg.mainLeg"),
-              lastMile: t("leg.lastMile"),
-            }}
-          />
-          <dl className="mt-6 grid gap-x-6 gap-y-4 sm:grid-cols-2">
-            <ReadOnly
-              label={t("field.pickup")}
-              value={info.originNode.address ?? info.originNode.city}
+      {exchange && (
+        <Card
+          title={t("booking.exchangeTitle")}
+          subtitle="POST /api/v1/bookings"
+          actions={
+            <Pill tone={exchange.status === 201 ? "good" : "bad"}>
+              HTTP {exchange.status || "–"}
+            </Pill>
+          }
+        >
+          <div className="grid gap-4 lg:grid-cols-2">
+            <JsonBlock
+              label={t("booking.exchangeRequest", { system: exchange.request.sourceSystem })}
+              value={exchange.request}
             />
-            <ReadOnly
-              label={t("field.delivery")}
-              value={`${info.destination.name}, ${info.destinationNode.address ?? info.destinationNode.city}`}
-            />
-            <ReadOnly label={t("field.material")} value={l(study.materialLabel)} />
-            <ReadOnly label={t("field.packaging")} value={l(info.packaging.name)} />
-            <ReadOnly
-              label={t("field.tempRange")}
-              value={
-                <Pill tone={info.packaging.maxC < 0 ? "cold" : "accent"}>
-                  {formatTempRange(info.packaging.minC, info.packaging.maxC)}
-                </Pill>
-              }
-            />
-            <ReadOnly
-              label={t("field.holdTime")}
-              value={`${info.packaging.holdTimeH} h${
-                info.packaging.dryIceKg
-                  ? ` · ${info.packaging.dryIceKg} kg ${t("field.dryIce")}`
-                  : ""
-              }`}
-            />
-            <ReadOnly label={t("field.loggerType")} value={info.loggerType.model} />
-            <ReadOnly
-              label={t("field.loggerId")}
-              mono
-              value={
-                info.device ? (
-                  info.device.id
-                ) : (
-                  <span className="font-sans text-bad-text">
-                    {t(ERROR_KEY.no_logger_available)}
-                  </span>
-                )
-              }
-            />
-            <ReadOnly
-              label={t("field.interval")}
-              value={t("field.intervalValue", {
-                measure: info.loggerType.measureIntervalMin,
-                transmit: info.loggerType.transmitIntervalMin ?? "–",
-              })}
-            />
-            <ReadOnly
-              label={t("field.calibration")}
-              value={
-                info.device
-                  ? new Date(info.device.calibrationValidUntil).toLocaleDateString(
-                      lang === "de" ? "de-DE" : "en-GB",
-                    )
-                  : "–"
-              }
-            />
-          </dl>
+            <JsonBlock label={t("booking.exchangeResponse")} value={exchange.response} />
+          </div>
         </Card>
-
-        {exchange && (
-          <Card
-            title={t("booking.exchangeTitle")}
-            subtitle="POST /api/v1/bookings"
-            actions={
-              <Pill tone={exchange.status === 201 ? "good" : "bad"}>
-                HTTP {exchange.status || "–"}
-              </Pill>
-            }
-          >
-            <div className="grid gap-4 lg:grid-cols-2">
-              <JsonBlock
-                label={t("booking.exchangeRequest", { system: exchange.request.sourceSystem })}
-                value={exchange.request}
-              />
-              <JsonBlock label={t("booking.exchangeResponse")} value={exchange.response} />
-            </div>
-          </Card>
-        )}
-      </div>
-    </div>
+      )}
+    </>
   );
 }
 

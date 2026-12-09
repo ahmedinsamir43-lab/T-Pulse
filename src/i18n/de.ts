@@ -18,9 +18,9 @@ export const de = {
   "role.control": "Leitstelle",
   "role.system": "System",
   "scope.site":
-    "Sicht des Studienzentrums: eigene Sendungen mit Patientenzuordnung, Buchung möglich.",
+    "Sicht des Studienzentrums: eigene Sendungen mit Patientenzuordnung, Preisanfrage und Buchung möglich.",
   "scope.sponsor":
-    "Sicht des Sponsors: Sendungen der eigenen Studien, Patienten nur als Pseudonym, kein Schreibzugriff.",
+    "Sicht des Sponsors: Sendungen und Kosten der eigenen Studien, Preisanfrage und Buchung möglich; Patienten nur als Pseudonym.",
   "scope.control":
     "Sicht der Leitstelle: alle Sendungen und Eingriffe; Patienten nur als Pseudonym.",
 
@@ -31,7 +31,6 @@ export const de = {
   "kpi.open": "Offene Sendungen",
   "kpi.loggers": "Freie Datenlogger",
   "kpi.loggersHint": "von {total} im Gerätepool",
-  "kpi.total": "Sendungen gesamt",
   "shipments.title": "Sendungen",
   "shipments.subtitle": "Angezeigt wird, was die aktuelle Rolle sehen darf.",
   "shipments.empty": "Für diese Rolle liegen keine Sendungen vor.",
@@ -66,7 +65,7 @@ export const de = {
   // Buchung
   "booking.title": "Sendung buchen",
   "booking.subtitle":
-    "Studie wählen, alles Weitere kommt aus den Stammdaten: Zieladresse, Verpackung, Temperaturbereich und Datenlogger.",
+    "Studie wählen, Angebote mit Preis vergleichen und buchen. Zieladresse, Verpackung, Temperaturbereich und Datenlogger kommen aus den Stammdaten.",
   "booking.step1": "1 · Studie",
   "booking.step1Hint": "Die Auswahl belegt alle Stammdaten vor.",
   "booking.step2": "2 · Angaben zur Sendung",
@@ -98,9 +97,9 @@ export const de = {
   "booking.exchangeTitle": "Schnittstellenaufruf",
   "booking.exchangeRequest": "Auftrag aus {system}",
   "booking.exchangeResponse": "Antwort von T°Pulse",
-  "booking.forbiddenTitle": "Keine Buchung in der Rolle Sponsor",
+  "booking.forbiddenTitle": "Keine Buchung in dieser Rolle",
   "booking.forbiddenText":
-    "Sponsoren haben Lesezugriff auf die Sendungen ihrer Studien. Buchungen legen das Studienzentrum oder die Leitstelle an.",
+    "Buchungen legen das Studienzentrum, der Sponsor der Studie oder die Leitstelle an.",
   "booking.noStudies": "Dieser Organisation ist keine Studie zugeordnet.",
   "booking.error.origin_not_in_study": "Der Versender ist für diese Studie nicht registriert.",
   "booking.error.subject_required": "Bitte einen Patienten (Pseudonym) wählen.",
@@ -530,4 +529,70 @@ export const de = {
     "Lichtsensor {lux} lx in {node}: Box außerhalb einer geplanten Station geöffnet.",
   "alert.text.shock": "Stoß von {g} g gemessen (Schwelle {limit} g).",
   "alert.text.battery": "Logger-Batterie bei {pct} %.",
+
+  // Preise und Angebote
+  "booking.error.offer_unavailable":
+    "Das gewählte Angebot ist nicht mehr verfügbar. Bitte ein aktuelles Angebot wählen.",
+  "booking.step3": "3 · Angebot wählen und buchen",
+  "booking.step3Hint":
+    "Buchbare Transportketten für diese Anfrage mit Zeitplan, Haltezeit-Reserve und Nettopreis.",
+  "booking.submitPrice": "Verbindlich buchen · {price}",
+  "offer.title": "Angebote",
+  "offer.badge.recommended": "Empfehlung",
+  "offer.badge.fastest": "Schnellste",
+  "offer.badge.cheapest": "Günstigste",
+  "offer.transit": "{duration} Tür zu Tür",
+  "offer.reserve": "Haltezeit-Reserve {duration}",
+  "offer.breakdown": "Preis im Detail ({count} Positionen)",
+  "offer.breakdownCaption": "Kalkulation zu Angebot {id}",
+  "offer.ref": "Angebot {id} · Tarif {tariff} · frachtpflichtiges Gewicht {kg} kg",
+  "offer.tariff": "Tarif {tariff}",
+  "offer.none":
+    "Für diesen Abholzeitpunkt findet die Engine keine Flugverbindung im Planungshorizont.",
+  "offer.needReadyAt":
+    "Bitte einen Abholzeitpunkt in der Zukunft angeben; danach erscheinen die Angebote.",
+  "offer.note":
+    "Alle Preise netto in Euro zuzüglich Umsatzsteuer. Angeboten werden nur Ketten, deren Haltezeit-Reserve den Sicherheitspuffer einhält. Demo-Tarif mit fiktiven Sätzen.",
+  "price.net": "netto, zzgl. USt.",
+  "price.title": "Kosten",
+  "price.subtitle": "Angebot {offer} · Tarif {tariff} · gebucht {time}",
+  "price.col.item": "Leistung",
+  "price.col.amount": "Preis",
+  "price.col.cost": "Einstand",
+  "price.group.equipment": "Verpackung und Datenlogger",
+  "price.group.road": "Straßentransport",
+  "price.group.air": "Luftfracht",
+  "price.group.handling": "Abfertigung",
+  "price.group.service": "Service",
+  "price.line.packaging": "Thermoverpackung: Miete und Konditionierung",
+  "price.line.logger": "Datenlogger: Miete, Kalibrierung, Auslesung",
+  "price.line.monitoring": "Überwachung durch die Leitstelle (24/7)",
+  "price.line.first_mile": "Abholung und Vorlauf nach {node} · {qty} km",
+  "price.line.night_pickup": "Zuschlag Nachtabholung (20–6 Uhr)",
+  "price.line.weekend_pickup": "Zuschlag Abholung am Wochenende",
+  "price.line.express": "Expresszuschlag (Abholung innerhalb von 12 h)",
+  "price.line.export": "Exportabfertigung und Luftsicherheit {node}",
+  "price.line.air": "Luftfracht {flight} · {qty} kg",
+  "price.line.fuel_security": "Treibstoff- und Sicherheitszuschlag {flight}",
+  "price.line.dry_ice_dg": "Gefahrgutabfertigung Trockeneis (UN 1845) {flight}",
+  "price.line.transfer": "Umladung {node}",
+  "price.line.reicing": "Re-Icing {node}",
+  "price.line.import": "Importverzollung {node}",
+  "price.line.last_mile": "Zustellung ab {node} · {qty} km",
+  "price.line.rebooking": "Umbuchungsgebühr · {qty} Flug/Flüge",
+  "price.booked": "Gebuchter Preis",
+  "price.change": "Umplanung auf Planstand {version}",
+  "price.changeNone": "Keine Preisänderung.",
+  "price.total": "Aktueller Auftragswert",
+  "price.cost": "Einstandskosten",
+  "price.margin": "Deckungsbeitrag",
+  "price.note":
+    "Nettopreise zzgl. USt.; frachtpflichtiges Gewicht {kg} kg. Mehr- und Minderkosten einer Umplanung werden hier je Planstand ausgewiesen.",
+  "price.noteControl":
+    "Nettopreise zzgl. USt.; frachtpflichtiges Gewicht {kg} kg. Einstandskosten und Deckungsbeitrag sieht nur die Leitstelle.",
+  "price.noteCancelled": "Die Sendung ist storniert; der Betrag wird nicht berechnet.",
+  "proposal.cost": "Kosten",
+  "proposal.costNone": "keine Mehrkosten",
+  "kpi.spend": "Transportkosten",
+  "kpi.spendHint": "netto · Sendungen: {count}",
 } as const;
