@@ -133,50 +133,60 @@ describe("Simulationslauf", () => {
     expect(useSim.getState().running).toBe(false);
   });
 
-  it("hält bei einer Warnung an und lässt nur die Leitstelle quittieren", () => {
-    const boston = byProtocol("HLX-ONC-301");
-    useSim.setState({ running: true });
-    expect(app().reportDisruption(boston.id, "customs_import")).toBe(true);
-    const open = byProtocol("HLX-ONC-301").alerts ?? [];
-    expect(open.map((alert) => alert.type)).toEqual(["hold_time"]);
+  // Der Test spielt rund 44 Stunden Minute für Minute durch (über 2 600 Schritte) und braucht
+  // dafür mehrere Sekunden; auf einem langsamen Rechner reicht die Vorgabe von 5 s nicht.
+  it(
+    "hält bei einer Warnung an und lässt nur die Leitstelle quittieren",
+    { timeout: 30_000 },
+    () => {
+      const boston = byProtocol("HLX-ONC-301");
+      useSim.setState({ running: true });
+      expect(app().reportDisruption(boston.id, "customs_import")).toBe(true);
+      const open = byProtocol("HLX-ONC-301").alerts ?? [];
+      expect(open.map((alert) => alert.type)).toEqual(["hold_time"]);
 
-    // Die Uhr hält bei jeder neuen Warnung an: erst die Beschau mit geöffneter Box, dann der
-    // Temperaturtrend, bevor ein Grenzwert verletzt ist
-    const stops: string[] = [];
-    for (let guard = 0; guard < 8 && !stops.includes("predictive_temp"); guard++) {
-      useSim.setState({ running: true, notice: null });
-      for (let step = 0; step < 60 * 48 && useSim.getState().running; step++) {
-        stepTo(simMs() + 60_000);
+      // Die Uhr hält bei jeder neuen Warnung an: erst die Beschau mit geöffneter Box, dann der
+      // Temperaturtrend, bevor ein Grenzwert verletzt ist
+      const stops: string[] = [];
+      for (let guard = 0; guard < 8 && !stops.includes("predictive_temp"); guard++) {
+        useSim.setState({ running: true, notice: null });
+        for (let step = 0; step < 60 * 48 && useSim.getState().running; step++) {
+          stepTo(simMs() + 60_000);
+        }
+        const notice = useSim.getState().notice;
+        if (!notice) break;
+        expect(notice.shipmentId).toBe(boston.id);
+        const alert = byProtocol("HLX-ONC-301").alerts?.find((item) => item.id === notice.alertId);
+        stops.push(alert?.type ?? "?");
       }
-      const notice = useSim.getState().notice;
-      if (!notice) break;
-      expect(notice.shipmentId).toBe(boston.id);
-      const alert = byProtocol("HLX-ONC-301").alerts?.find((item) => item.id === notice.alertId);
-      stops.push(alert?.type ?? "?");
-    }
-    expect(stops[stops.length - 1]).toBe("predictive_temp");
-    expect(stops).toContain("box_opened");
-    const raised = byProtocol("HLX-ONC-301").alerts?.find(
-      (alert) => alert.type === "predictive_temp",
-    );
-    expect(byProtocol("HLX-ONC-301").alerts?.some((alert) => alert.type === "excursion")).toBe(
-      false,
-    );
+      expect(stops[stops.length - 1]).toBe("predictive_temp");
+      expect(stops).toContain("box_opened");
+      const raised = byProtocol("HLX-ONC-301").alerts?.find(
+        (alert) => alert.type === "predictive_temp",
+      );
+      expect(byProtocol("HLX-ONC-301").alerts?.some((alert) => alert.type === "excursion")).toBe(
+        false,
+      );
 
-    app().setRole("sponsor");
-    expect(app().acknowledgeAlert(boston.id, raised!.id, "Sponsor darf nicht quittieren")).toBe(
-      false,
-    );
-    app().setRole("control");
-    expect(app().acknowledgeAlert(boston.id, raised!.id, "zu kurz")).toBe(false);
-    expect(
-      app().acknowledgeAlert(boston.id, raised!.id, "Re-Icing in Boston beauftragt, QA informiert"),
-    ).toBe(true);
-    const acked = byProtocol("HLX-ONC-301").alerts?.find((alert) => alert.id === raised!.id);
-    expect(acked?.ackBy).toContain("Control Tower");
-    expect(app().audit[app().audit.length - 1]).toMatchObject({ action: "alert.ack" });
-    expect(verifyChain(app().audit).ok).toBe(true);
-  });
+      app().setRole("sponsor");
+      expect(app().acknowledgeAlert(boston.id, raised!.id, "Sponsor darf nicht quittieren")).toBe(
+        false,
+      );
+      app().setRole("control");
+      expect(app().acknowledgeAlert(boston.id, raised!.id, "zu kurz")).toBe(false);
+      expect(
+        app().acknowledgeAlert(
+          boston.id,
+          raised!.id,
+          "Re-Icing in Boston beauftragt, QA informiert",
+        ),
+      ).toBe(true);
+      const acked = byProtocol("HLX-ONC-301").alerts?.find((alert) => alert.id === raised!.id);
+      expect(acked?.ackBy).toContain("Control Tower");
+      expect(app().audit[app().audit.length - 1]).toMatchObject({ action: "alert.ack" });
+      expect(verifyChain(app().audit).ok).toBe(true);
+    },
+  );
 
   it("wendet Störungen nur an, wo sie zur Phase passen", () => {
     // Hitze auf dem Vorfeld: nur für Sendungen, die gerade am Flughafen stehen

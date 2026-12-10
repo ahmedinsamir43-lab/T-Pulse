@@ -4,7 +4,11 @@
 # Voraussetzungen: gcloud CLI angemeldet (oder Google Cloud Shell), Projekt mit verknüpftem
 # Rechnungskonto. Aufruf aus dem Repository-Wurzelverzeichnis:
 #
-#   PROJECT_ID=mein-projekt ./deploy/cloudrun.sh
+#   ./deploy/cloudrun.sh
+#
+# Das Projekt sucht das Skript selbst: Gibt es nur eines, nimmt es dieses; läuft in genau einem
+# Projekt der Routenoptimierer, nimmt es jenes; sonst fragt es mit einer nummerierten Liste.
+# Wer das Projekt vorgeben will: PROJECT_ID=mein-projekt ./deploy/cloudrun.sh
 #
 # Das Skript legt nur den Dienst SERVICE (Standard: tpulse) an bzw. aktualisiert ihn. Andere
 # Dienste im Projekt, etwa der Routenoptimierer, bleiben unberührt: Trägt ein vorhandener Dienst
@@ -19,7 +23,7 @@
 #                        TPULSE_WEBHOOK_SECRET für die HMAC-Prüfung der Logger-Webhooks eingebunden
 set -euo pipefail
 
-PROJECT_ID="${PROJECT_ID:?PROJECT_ID setzen, z. B. PROJECT_ID=mein-projekt ./deploy/cloudrun.sh}"
+PROJECT_ID="${PROJECT_ID:-}"
 REGION="${REGION:-europe-west3}"
 SERVICE="${SERVICE:-tpulse}"
 PUBLIC="${PUBLIC:-true}"
@@ -28,6 +32,67 @@ LABEL="app=tpulse"
 case "$PUBLIC" in true | false) ;; *) echo "PUBLIC muss true oder false sein." >&2; exit 1 ;; esac
 
 cd "$(dirname "$0")/.."
+
+# Ermittelt das Projekt, wenn PROJECT_ID nicht vorgegeben ist.
+choose_project() {
+  local ids=() names=() id name index marked=() choice
+  while IFS=$'\t' read -r id name; do
+    [ -n "$id" ] || continue
+    ids+=("$id")
+    names+=("$name")
+  done < <(gcloud projects list --filter='lifecycleState:ACTIVE' --sort-by=projectId \
+    --format='value(projectId,name)' 2>/dev/null || true)
+
+  if [ "${#ids[@]}" -eq 0 ]; then
+    echo "Kein Google-Cloud-Projekt gefunden. Ist gcloud angemeldet (gcloud auth login) und" >&2
+    echo "gibt es ein Projekt mit Rechnungskonto? Sonst: PROJECT_ID=<id> $0" >&2
+    exit 1
+  fi
+  if [ "${#ids[@]}" -eq 1 ]; then
+    PROJECT_ID="${ids[0]}"
+    echo "==> Projekt: $PROJECT_ID (das einzige in diesem Konto)"
+    return
+  fi
+
+  # Mehrere Projekte: Wo der Routenoptimierer läuft, gehört T°Pulse üblicherweise daneben.
+  echo "==> Mehrere Projekte gefunden, suche das mit dem Routenoptimierer ..."
+  if [ "${#ids[@]}" -le 12 ]; then
+    for index in "${!ids[@]}"; do
+      if gcloud run services list --project "${ids[$index]}" --quiet \
+        --format='value(metadata.name)' 2>/dev/null | grep -qx 'route-optimizer'; then
+        marked+=("$index")
+      fi
+    done
+  fi
+  if [ "${#marked[@]}" -eq 1 ]; then
+    PROJECT_ID="${ids[${marked[0]}]}"
+    echo "==> Projekt: $PROJECT_ID (dort läuft der Routenoptimierer; er bleibt unberührt)"
+    echo "    Anderes Projekt gewünscht? Jetzt mit Strg+C abbrechen und PROJECT_ID=<id> vorgeben."
+    return
+  fi
+
+  echo "Welches Projekt soll T°Pulse aufnehmen?"
+  for index in "${!ids[@]}"; do
+    printf '  %d) %s  (%s)\n' "$((index + 1))" "${ids[$index]}" "${names[$index]}"
+  done
+  if [ ! -t 0 ]; then
+    echo "Keine Eingabe möglich. Projekt vorgeben: PROJECT_ID=<id> $0" >&2
+    exit 1
+  fi
+  while true; do
+    read -r -p "Nummer eingeben und Enter drücken: " choice
+    if [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 1 ] && [ "$choice" -le "${#ids[@]}" ]; then
+      PROJECT_ID="${ids[$((choice - 1))]}"
+      echo "==> Projekt: $PROJECT_ID"
+      return
+    fi
+    echo "Bitte eine Zahl zwischen 1 und ${#ids[@]} eingeben."
+  done
+}
+
+if [ -z "$PROJECT_ID" ]; then
+  choose_project
+fi
 
 # Alle Aufrufe nennen das Projekt ausdrücklich; die gcloud-Voreinstellung bleibt, wie sie ist.
 g() { gcloud --project "$PROJECT_ID" "$@"; }

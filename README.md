@@ -292,8 +292,12 @@ git clone https://github.com/ahmedinsamir43-lab/T-Pulse.git && cd T-Pulse
 ```
 
 ```bash
-PROJECT_ID=<ihre-projekt-id> ./deploy/cloudrun.sh
+./deploy/cloudrun.sh
 ```
+
+Das Projekt findet das Skript selbst: Gibt es im Konto nur eines, nimmt es dieses; läuft in genau
+einem Projekt der Routenoptimierer, nimmt es jenes; sonst zeigt es eine nummerierte Liste zur
+Auswahl. Wer das Projekt vorgeben will, stellt `PROJECT_ID=mein-projekt` vor den Befehl.
 
 Das Skript
 
@@ -314,7 +318,7 @@ Secrets, Schlüssel, Firestore und andere Dienste fasst es nicht an.
 
 | Variable              | Wirkung                                                                |
 | --------------------- | ---------------------------------------------------------------------- |
-| `PROJECT_ID`          | Projekt-ID (Pflicht)                                                   |
+| `PROJECT_ID`          | Projekt-ID (Standard: wird ermittelt oder abgefragt)                   |
 | `REGION`              | Region (Standard: `europe-west3`)                                      |
 | `SERVICE`             | Name des Dienstes (Standard: `tpulse`)                                 |
 | `PUBLIC`              | `true` (Standard): ohne Anmeldung erreichbar; `false`: nur mit IAM     |
