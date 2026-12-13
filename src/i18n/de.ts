@@ -2,7 +2,7 @@
 export const de = {
   // Rahmen
   "shell.footer":
-    "T°Pulse ist ein Demonstrator mit simulierten Daten. Sponsoren, CROs, Labore und Studien sind erfunden; es besteht keine Verbindung zu Produktivsystemen.",
+    "ColdChain Control ist ein Demonstrator mit simulierten Daten. Sponsoren, CROs, Labore und Studien sind erfunden; es besteht keine Verbindung zu Produktivsystemen.",
   "shell.identity": "Organisation wählen",
   "shell.language": "Sprache",
   "shell.navigation": "Hauptnavigation",
@@ -26,7 +26,7 @@ export const de = {
 
   // Control Tower
   "tower.title": "Control Tower",
-  "tower.subtitle": "Sendungen, Netzwerk und Routen der TSafe-Zentrale auf einen Blick.",
+  "tower.subtitle": "Sendungen, Netzwerk und Routen der Zentrale Frankfurt auf einen Blick.",
   "tower.newBooking": "Neue Buchung",
   "kpi.open": "Offene Sendungen",
   "kpi.loggers": "Freie Datenlogger",
@@ -57,7 +57,7 @@ export const de = {
   "map.view": "Kartenausschnitt",
   "map.viewRheinMain": "Rhein-Main",
   "map.viewWorld": "Weltweit",
-  "map.hqLabel": "TSafe Zentrale",
+  "map.hqLabel": "Zentrale Frankfurt",
   "map.routesTitle": "Zentrale → Flughafen Frankfurt",
   "map.routesNote":
     "Straßenrouten aus OpenStreetMap-Daten (OSRM). Fahrzeiten ohne Verkehrslage; durchgezogen = Standardroute, gestrichelt = Ausweichroute.",
@@ -96,7 +96,7 @@ export const de = {
   "booking.prefillHint": "Door-to-Door-Kette, Verpackung und Datenlogger der gewählten Studie.",
   "booking.exchangeTitle": "Schnittstellenaufruf",
   "booking.exchangeRequest": "Auftrag aus {system}",
-  "booking.exchangeResponse": "Antwort von T°Pulse",
+  "booking.exchangeResponse": "Antwort von ColdChain Control",
   "booking.forbiddenTitle": "Keine Buchung in dieser Rolle",
   "booking.forbiddenText":
     "Buchungen legen das Studienzentrum, der Sponsor der Studie oder die Leitstelle an.",
@@ -220,7 +220,7 @@ export const de = {
   "api.request": "Anfrage",
   "api.response": "Antwort",
   "api.note":
-    "Ist TPULSE_WEBHOOK_SECRET gesetzt, verlangt der Webhook die Signatur X-TPulse-Signature (HMAC-SHA256 über den Body). Messungen liegen im Arbeitsspeicher einer Serverinstanz und gehen bei einem Neustart verloren.",
+    "Ist COLDCHAIN_WEBHOOK_SECRET gesetzt, verlangt der Webhook die Signatur X-ColdChain-Signature (HMAC-SHA256 über den Body). Messungen liegen im Arbeitsspeicher einer Serverinstanz und gehen bei einem Neustart verloren.",
 
   // Audit Trail
   "audit.title": "Audit Trail",
@@ -315,7 +315,7 @@ export const de = {
   "route.focus.all": "Gesamte Route",
   "route.mapTitle": "Route auf der Karte",
   "route.mapNote":
-    "Flüge als Großkreis; Straßenabschnitte ab der TSafe-Zentrale auf der vermessenen Route, sonst als Luftlinie.",
+    "Flüge als Großkreis; Straßenabschnitte ab der Zentrale Frankfurt auf der vermessenen Route, sonst als Luftlinie.",
   "hold.title": "Haltezeit-Budget",
   "hold.subtitle":
     "Die qualifizierte Haltezeit läuft ab Pack-out und beginnt nach einem Re-Icing neu.",
@@ -393,7 +393,7 @@ export const de = {
   "action.route.reroute": "Route umgeplant",
   "action.disruption.report": "Störung gemeldet",
   "action.disruption.clear": "Störung aufgehoben",
-  // Simulation, Live-Tracking, Telemetrie und Warnungen (Meilenstein 3)
+  // Simulation, Live-Tracking, Telemetrie und Warnungen
   "kpi.moving": "Unterwegs",
   "kpi.movingHint": "{chilled} gekühlt · {frozen} auf Trockeneis",
   "kpi.alerts": "Offene Warnungen",
@@ -720,7 +720,7 @@ export const de = {
   "report.hold.used": "Verbraucht (längster Abschnitt)",
   "report.hold.margin": "Reserve",
   "report.hold.reicings": "Re-Icing unterwegs",
-  "report.sign.prepared": "Erstellt: TSafe Logistics GmbH, Leitstelle",
+  "report.sign.prepared": "Erstellt: ColdChain Control, Leitstelle",
   "report.sign.approved": "Geprüft und entschieden: Qualitätssicherung des Sponsors",
   "report.sign.fields": "Name, Datum, Unterschrift",
   "report.checksum": "Prüfsumme des Berichts (SHA-256)",
@@ -736,9 +736,9 @@ export const de = {
   "track.number": "Buchungsnummer",
   "track.submit": "Tour anzeigen",
   "track.invalid":
-    "Das ist keine gültige Buchungsnummer. Sie hat die Form TP-JJJJ-NNNNN, zum Beispiel TP-2026-00003.",
+    "Das ist keine gültige Buchungsnummer. Sie hat die Form CC-JJJJ-NNNNN, zum Beispiel CC-2026-00003.",
   "track.whereToFind": "Die Buchungsnummer steht in der Buchungsbestätigung.",
-  "track.demoHint": "Demo: Die Beispieltouren tragen die Nummern TP-2026-00001 bis TP-2026-00007.",
+  "track.demoHint": "Demo: Die Beispieltouren tragen die Nummern CC-2026-00001 bis CC-2026-00007.",
   "track.loading": "Tour wird geladen …",
   "track.notFoundTitle": "Keine Tour mit der Nummer {number} gefunden",
   "track.notFoundText":
@@ -781,7 +781,7 @@ export const de = {
 
   // Handy-App: Buchen und Verfolgen
   "mobile.app": "Buchen & Verfolgen",
-  "mobile.footer": "T°Pulse App · Demonstrator mit simulierten Daten",
+  "mobile.footer": "ColdChain Control App · Demonstrator mit simulierten Daten",
   "mobile.tab.track": "Verfolgen",
   "mobile.tab.book": "Buchen",
   "mobile.bookTitle": "Tour buchen",

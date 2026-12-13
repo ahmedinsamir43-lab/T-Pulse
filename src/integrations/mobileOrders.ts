@@ -134,7 +134,7 @@ export function parseMobileOrderResult(
   });
   if (input.ok === true) {
     if (typeof input.bookingNumber !== "string" || !BOOKING_NUMBER.test(input.bookingNumber)) {
-      return invalid("bookingNumber", "Format TP-YYYY-NNNNN");
+      return invalid("bookingNumber", "Format CC-YYYY-NNNNN");
     }
     if (!text(input.loggerDeviceId, 40)) return invalid("loggerDeviceId", "Device id");
     if (typeof input.total !== "number" || !Number.isFinite(input.total) || input.total < 0) {

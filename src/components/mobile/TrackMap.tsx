@@ -27,7 +27,7 @@ function stopIcon(L: Leaflet, label: string, color: string) {
   const width = Math.max(34, 14 + label.length * 7);
   return L.divIcon({
     className: "",
-    html: `<div class="tp-marker" style="width:${width}px;height:24px;background:${color}">${escapeHtml(label)}</div>`,
+    html: `<div class="cc-marker" style="width:${width}px;height:24px;background:${color}">${escapeHtml(label)}</div>`,
     iconSize: [width, 24],
     // Das Schild steht über dem Ort, damit die Positionsmarke es nicht verdeckt
     iconAnchor: [width / 2, 32],
@@ -219,5 +219,5 @@ export function TrackMap({
     liveRef.current.bindTooltip(escapeHtml(label), { direction: "top", offset: [0, -10] });
   }, [ready, lat, lng, tone, label]);
 
-  return <div ref={container} className={`tp-map z-0 ${className}`} role="application" />;
+  return <div ref={container} className={`cc-map z-0 ${className}`} role="application" />;
 }

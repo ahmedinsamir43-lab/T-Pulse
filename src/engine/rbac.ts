@@ -68,7 +68,7 @@ export function permissionsOf(role: Role): readonly Permission[] {
 export function actorLabel(session: Session): string {
   if (session.role === "site") return getOrg(session.siteOrgId).name;
   if (session.role === "sponsor") return getOrg(session.sponsorOrgId).name;
-  return "TSafe Logistics GmbH · Control Tower";
+  return "ColdChain Control · Control Tower";
 }
 
 export function visibleStudies(session: Session): Study[] {

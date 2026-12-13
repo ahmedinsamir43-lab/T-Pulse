@@ -63,7 +63,7 @@ export const STUDIES: Study[] = [
     indication: { de: "Wirkstoffversorgung", en: "Drug substance supply" },
     sponsorId: "org-novarelis",
     croId: "org-meridian",
-    originOrgIds: ["org-tsafe"],
+    originOrgIds: ["org-hq"],
     destOrgId: "org-lab-princeton",
     material: "API",
     materialLabel: {
@@ -159,7 +159,7 @@ export const STUDIES: Study[] = [
     indication: { de: "Onkologie", en: "Oncology" },
     sponsorId: "org-helix",
     croId: "org-clinpath",
-    originOrgIds: ["org-tsafe"],
+    originOrgIds: ["org-hq"],
     destOrgId: "org-utokyo",
     material: "IMP",
     materialLabel: {

@@ -109,7 +109,7 @@ const DEFAULT_SESSION: Session = {
   sponsorOrgId: "org-helix",
 };
 
-const SYSTEM = "T°Pulse";
+const SYSTEM = "ColdChain Control";
 const REICING = "Re-Icing";
 const OPEN = new Set<Shipment["status"]>(["booked", "in_transit"]);
 
@@ -255,10 +255,10 @@ function seed(lang: Lang, current: Date): Pick<PersistedState, "shipments" | "au
 
   // Zum Start liegt jede Demosendung in einer anderen Phase der Kette:
   //   Frankfurt → Singapur      Trockeneis, im Langstreckenflug (Logger im Flugmodus)
-  //   Schwalbach → Tokio        Prüfpräparat, in der Importabfertigung in Narita
+  //   Frankfurt → Tokio         Prüfpräparat, in der Importabfertigung in Narita
   //   Singapur → Sydney         Prüfpräparat, vor einer halben Stunde zugestellt
   //   Johannesburg → Singapur   Trockeneis, im Flug nach Dubai, Umladung steht bevor
-  //   Schwalbach → New York     Wirkstoff, wenige Minuten vor der Landung
+  //   Frankfurt → New York      Wirkstoff, wenige Minuten vor der Landung
   //   São Paulo → Miami         Proben, in der Exportabfertigung in Guarulhos
   //   Berlin → Boston           Proben, 45 Minuten vor der Abholung
   const seeds: { at: Date; role: Role | "system"; actor: string; input: BookingInput }[] = [
@@ -282,7 +282,7 @@ function seed(lang: Lang, current: Date): Pick<PersistedState, "shipments" | "au
       actor: "SAP API",
       input: {
         studyId: "study-hlx-cgt-220",
-        originOrgId: "org-tsafe",
+        originOrgId: "org-hq",
         readyAt: hours(-22).toISOString(),
         kitNumbers: ["LOT-220-A0093"],
         source: "api_sap",
@@ -322,7 +322,7 @@ function seed(lang: Lang, current: Date): Pick<PersistedState, "shipments" | "au
       actor: "SAP API",
       input: {
         studyId: "study-nvr-api-112",
-        originOrgId: "org-tsafe",
+        originOrgId: "org-hq",
         readyAt: hours(-14).toISOString(),
         kitNumbers: ["LOT-112-B0417"],
         source: "api_sap",
@@ -953,7 +953,7 @@ export const useApp = create<AppState>()(
       };
     },
     {
-      name: "tpulse:state:v1",
+      name: "coldchain:state:v1",
       // Stand 2: Simulationsuhr, Stand 3: Preise. Ältere Demobestände werden verworfen und neu
       // angelegt.
       version: 3,

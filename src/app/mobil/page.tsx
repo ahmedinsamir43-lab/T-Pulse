@@ -52,7 +52,7 @@ export default function TrackEntryPage() {
               setValue(event.target.value);
               setInvalid(false);
             }}
-            placeholder="TP-2026-00003"
+            placeholder="CC-2026-00003"
             autoComplete="off"
             autoCapitalize="characters"
             autoCorrect="off"

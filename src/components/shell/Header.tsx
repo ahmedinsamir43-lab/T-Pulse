@@ -36,7 +36,7 @@ export function Header() {
           <Logo className="h-10 w-10 shrink-0" />
           <span className="flex flex-col leading-tight">
             <span className="text-xl font-bold tracking-tight text-fg">
-              T<span className="text-accent-text">°</span>Pulse
+              ColdChain <span className="text-accent-text">Control</span>
             </span>
             <span className="text-[11px] font-medium tracking-wide text-fg-muted">
               Intelligent Cold-Chain &amp; Routing Engine

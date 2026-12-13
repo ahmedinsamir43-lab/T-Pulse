@@ -36,7 +36,7 @@ const charite: BookingInput = {
 };
 const depot: BookingInput = {
   studyId: "study-nvr-api-112",
-  originOrgId: "org-tsafe",
+  originOrgId: "org-hq",
   readyAt: READY,
   kitNumbers: ["LOT-1"],
   source: "api_sap",
@@ -60,7 +60,7 @@ describe("sha256", () => {
     const samples = [
       "",
       "abc",
-      "T°Pulse – Kühlkette",
+      "ColdChain Control – Kühlkette",
       "x".repeat(55),
       "x".repeat(56),
       "x".repeat(1000),
@@ -81,7 +81,7 @@ describe("audit trail", () => {
         actor: "Leitstelle",
         action: "shipment.book",
         entityType: "shipment",
-        entityId: `TP-${i}`,
+        entityId: `CC-${i}`,
         reason: "Test",
         details: { b: i, a: "x" },
       });
@@ -119,7 +119,7 @@ describe("audit trail", () => {
         actor: "x",
         action: "shipment.cancel",
         entityType: "shipment",
-        entityId: "TP-1",
+        entityId: "CC-1",
         reason: "  ",
       }),
     ).toThrow();
@@ -139,7 +139,7 @@ describe("booking", () => {
 
   it("legt Sendungen mit fortlaufender Nummer und eigenem Logger an", () => {
     const shipments = book([charite, depot, charite]);
-    expect(shipments.map((s) => s.id)).toEqual(["TP-2026-00001", "TP-2026-00002", "TP-2026-00003"]);
+    expect(shipments.map((s) => s.id)).toEqual(["CC-2026-00001", "CC-2026-00002", "CC-2026-00003"]);
     expect(new Set(shipments.map((s) => s.loggerDeviceId)).size).toBe(3);
     expect(shipments[0]).toMatchObject({ minC: 2, maxC: 8, holdTimeH: 48, status: "booked" });
     expect(shipments[1]!.subject).toBeUndefined();
@@ -200,16 +200,16 @@ describe("rbac", () => {
   it("begrenzt Sendungen und Studien je Rolle", () => {
     expect(visibleShipments(session("control"), shipments)).toHaveLength(2);
     expect(visibleShipments(session("site"), shipments).map((s) => s.id)).toEqual([
-      "TP-2026-00001",
+      "CC-2026-00001",
     ]);
     expect(visibleShipments(session("sponsor"), shipments).map((s) => s.id)).toEqual([
-      "TP-2026-00001",
+      "CC-2026-00001",
     ]);
     expect(
       visibleShipments(session("sponsor", { sponsorOrgId: "org-novarelis" }), shipments).map(
         (s) => s.id,
       ),
-    ).toEqual(["TP-2026-00002"]);
+    ).toEqual(["CC-2026-00002"]);
     expect(visibleStudies(session("site")).map((s) => s.protocol)).toEqual([
       "HLX-ONC-301",
       "NVR-IMM-207",
@@ -226,8 +226,8 @@ describe("rbac", () => {
     expect(can("control", "cost.view")).toBe(true);
     let log: AuditEntry[] = [];
     for (const [entityType, entityId] of [
-      ["shipment", "TP-2026-00001"],
-      ["shipment", "TP-2026-00002"],
+      ["shipment", "CC-2026-00001"],
+      ["shipment", "CC-2026-00002"],
       ["session", "demo-session"],
     ] as const) {
       log = appendAudit(log, {
@@ -242,7 +242,7 @@ describe("rbac", () => {
     }
     expect(visibleAudit(session("control"), log, shipments)).toHaveLength(3);
     expect(visibleAudit(session("site"), log, shipments).map((e) => e.entityId)).toEqual([
-      "TP-2026-00001",
+      "CC-2026-00001",
     ]);
   });
 });
@@ -258,7 +258,7 @@ describe("geo und Routendaten", () => {
     expect(Math.max(...arc.map((p) => p[0]))).toBeGreaterThan(ber.lat);
   });
 
-  it("enthält plausible Routen von der TSafe-Zentrale zum Flughafen Frankfurt", () => {
+  it("enthält plausible Routen von der Zentrale zum Flughafen Frankfurt", () => {
     const hq = getNode(HQ_NODE_ID);
     expect(HQ_ROUTES).toHaveLength(4);
     for (const route of HQ_ROUTES) {

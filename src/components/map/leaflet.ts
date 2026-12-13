@@ -49,7 +49,7 @@ export interface LivePoint {
 export function liveIcon(L: Leaflet, tone: LiveTone): DivIcon {
   return L.divIcon({
     className: "",
-    html: `<div class="tp-live" data-tone="${tone}"></div>`,
+    html: `<div class="cc-live" data-tone="${tone}"></div>`,
     iconSize: [16, 16],
     iconAnchor: [8, 8],
   });
@@ -77,7 +77,7 @@ export function nodeIcon(
   if (node.kind === "hq" && options.hqLabel) {
     return L.divIcon({
       className: "",
-      html: `<div class="tp-marker tp-marker-hq" style="height:26px;width:max-content;transform:translateX(-50%)">${escapeHtml(options.hqLabel)}</div>`,
+      html: `<div class="cc-marker cc-marker-hq" style="height:26px;width:max-content;transform:translateX(-50%)">${escapeHtml(options.hqLabel)}</div>`,
       iconSize: [0, 26],
       iconAnchor: [0, 13],
     });
@@ -90,7 +90,7 @@ export function nodeIcon(
   const color = options.badge ? "var(--on-accent)" : "#fff";
   return L.divIcon({
     className: "",
-    html: `<div class="tp-marker" style="width:${width}px;height:24px;background:${background};color:${color}">${escapeHtml(glyph)}</div>`,
+    html: `<div class="cc-marker" style="width:${width}px;height:24px;background:${background};color:${color}">${escapeHtml(glyph)}</div>`,
     iconSize: [width, 24],
     iconAnchor: [width / 2, 12],
   });

@@ -6,10 +6,10 @@ const json = (schema: object) => ({ "application/json": { schema } });
 export const OPENAPI = {
   openapi: "3.1.0",
   info: {
-    title: "T°Pulse API",
+    title: "ColdChain Control API",
     version: "0.1.0",
     description:
-      "Interfaces of the T°Pulse cold-chain engine: price quotes, automated bookings (IWRS, SAP), data logger telemetry and shipment tracking. Demo system; data is held in memory.",
+      "Interfaces of the ColdChain Control cold-chain engine: price quotes, automated bookings (IWRS, SAP), data logger telemetry and shipment tracking. Demo system; data is held in memory.",
   },
   paths: {
     "/api/v1/bookings": {
@@ -19,11 +19,11 @@ export const OPENAPI = {
           "Validates the order against study master data and returns a normalized order. The same externalOrderId always yields the same bookingRef.",
         parameters: [
           {
-            name: "X-TPulse-Demo-Clock",
+            name: "X-ColdChain-Demo-Clock",
             in: "header",
             required: false,
             description:
-              "Demo only: ISO-8601 time of the simulation clock, used as reference time for readyAt. Ignored when TPULSE_DEMO_CLOCK=off.",
+              "Demo only: ISO-8601 time of the simulation clock, used as reference time for readyAt. Ignored when COLDCHAIN_DEMO_CLOCK=off.",
             schema: { type: "string", format: "date-time" },
           },
         ],
@@ -48,11 +48,11 @@ export const OPENAPI = {
           "Returns up to four bookable transport chains for a study and origin: schedule, hold-time margin and net price per line of the demo tariff. Pass an offerId to /api/v1/bookings to book exactly that chain. Offers are computed for the moment of the request; an offer whose pickup or flight has passed is no longer bookable.",
         parameters: [
           {
-            name: "X-TPulse-Demo-Clock",
+            name: "X-ColdChain-Demo-Clock",
             in: "header",
             required: false,
             description:
-              "Demo only: ISO-8601 time of the simulation clock, used as reference time. Ignored when TPULSE_DEMO_CLOCK=off.",
+              "Demo only: ISO-8601 time of the simulation clock, used as reference time. Ignored when COLDCHAIN_DEMO_CLOCK=off.",
             schema: { type: "string", format: "date-time" },
           },
         ],
@@ -74,10 +74,10 @@ export const OPENAPI = {
       post: {
         summary: "Data logger webhook",
         description:
-          "Receives readings of one device. If TPULSE_WEBHOOK_SECRET is set, the header X-TPulse-Signature must carry 'sha256=' followed by the hex HMAC-SHA256 of the raw body. Readings are de-duplicated by seq.",
+          "Receives readings of one device. If COLDCHAIN_WEBHOOK_SECRET is set, the header X-ColdChain-Signature must carry 'sha256=' followed by the hex HMAC-SHA256 of the raw body. Readings are de-duplicated by seq.",
         parameters: [
           {
-            name: "X-TPulse-Signature",
+            name: "X-ColdChain-Signature",
             in: "header",
             required: false,
             schema: { type: "string", example: "sha256=5d41402abc4b2a76b9719d911017c592…" },
@@ -254,7 +254,7 @@ export const OPENAPI = {
             name: "bookingNumber",
             in: "path",
             required: true,
-            schema: { type: "string", pattern: "^TP-\\d{4}-\\d{5}$", example: "TP-2026-00003" },
+            schema: { type: "string", pattern: "^CC-\\d{4}-\\d{5}$", example: "CC-2026-00003" },
           },
         ],
         responses: {
@@ -326,7 +326,7 @@ export const OPENAPI = {
             type: "object",
             properties: {
               ok: { const: true },
-              bookingNumber: { type: "string", example: "TP-2026-00008" },
+              bookingNumber: { type: "string", example: "CC-2026-00008" },
               loggerDeviceId: { type: "string" },
               total: { type: "number" },
             },
@@ -380,7 +380,7 @@ export const OPENAPI = {
           "temperature",
         ],
         properties: {
-          bookingNumber: { type: "string", example: "TP-2026-00003" },
+          bookingNumber: { type: "string", example: "CC-2026-00003" },
           status: {
             type: "string",
             enum: ["booked", "in_transit", "delivered", "released", "quarantined", "cancelled"],

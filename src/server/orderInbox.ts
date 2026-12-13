@@ -22,8 +22,8 @@ const MAX_ENTRIES = 200;
 const TTL_MS = 15 * 60_000;
 
 // Next.js lädt Module im Entwicklungsmodus mehrfach; der Eingang hängt deshalb an globalThis.
-const holder = globalThis as typeof globalThis & { __tpulseOrders?: Map<string, Entry> };
-const inbox: Map<string, Entry> = (holder.__tpulseOrders ??= new Map());
+const holder = globalThis as typeof globalThis & { __coldchainOrders?: Map<string, Entry> };
+const inbox: Map<string, Entry> = (holder.__coldchainOrders ??= new Map());
 
 function prune(now: number): void {
   for (const [id, entry] of inbox) {

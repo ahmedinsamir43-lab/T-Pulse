@@ -1,8 +1,8 @@
 {
-  "name": "tpulse",
+  "name": "coldchain-control",
   "version": "0.1.0",
   "private": true,
-  "description": "T°Pulse – Intelligent Cold-Chain & Routing Engine",
+  "description": "ColdChain Control – Intelligent Cold-Chain & Routing Engine",
   "scripts": {
     "dev": "next dev",
     "build": "next build",

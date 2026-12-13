@@ -1,24 +1,53 @@
-# T°Pulse
+# ColdChain Control
 
 **Intelligent Cold-Chain & Routing Engine** – Demonstrator für GDP-konforme Pharmalogistik in
 klinischen Studien (IMP, API, Bioproben): Buchung, Multi-Leg-Kühlkette, Datenlogger-Anbindung und
 manipulationserkennbarer Audit Trail.
 
 > **Demonstrator mit simulierten Daten.** Sponsoren, CROs, Labore, Studien und Patienten sind
-> erfunden. Es besteht keine Verbindung zu Produktivsystemen (IWRS, SAP, Airlines, Zoll). Real sind
-> die Geodaten: Adresse und Koordinaten der TSafe-Zentrale, Flughäfen sowie die Straßenrouten zum
-> Frankfurter Flughafen (OpenStreetMap / OSRM).
+> erfunden. Es besteht keine Verbindung zu Produktivsystemen (IWRS, SAP, Airlines, Zoll). Die
+> Zentrale in Frankfurt am Main ist ein angenommener Standort ohne Bezug zu einem realen
+> Unternehmen. Real sind die Geodaten: Flughäfen, Kliniken und die Straßenrouten von der Zentrale
+> zum Frankfurter Flughafen (OpenStreetMap / OSRM).
 
-## Stand
+## Funktionen im Überblick
 
-| Meilenstein | Inhalt                                                                              | Status |
-| ----------- | ----------------------------------------------------------------------------------- | ------ |
-| M1          | Fundament, Stammdaten, Rollen (RBAC), Buchung, Schnittstellen, Audit Trail, Karte   | fertig |
-| M2          | Multi-Leg-Routing, Haltezeit-Budget, Störungs-Engine, Re-Icing-Vorschläge           | fertig |
-| M3          | Live-Simulation, Telemetrie-Chart, Predictive Alerts, Demo-Trigger, Weltrouten      | fertig |
-| M3+         | Preisauskunft, Angebote wie auf einer Buchungsplattform, Kostentransparenz          | fertig |
-| M4          | GDP-Bericht (Druck/PDF), Freigabe/Quarantäne, Audit-Export, Cloud-Run-Deployment    | fertig |
-| App         | Handy-App: Touren buchen, Preise sehen, Tour über die Buchungsnummer live verfolgen | fertig |
+- **Buchen wie auf einer Buchungsplattform** – Angebote mit Weg, Flügen, Zeiten und Nettopreis
+  vergleichen und verbindlich buchen, am Bildschirm, per Schnittstelle (IWRS/SAP) oder am Handy.
+- **Kühlkette planen und überwachen** – mehrstufige Transportkette (Straße, Flug, Zoll), Haltezeit
+  der Verpackung, Live-Telemetrie des Datenloggers und Vorwarnungen, bevor ein Grenzwert reißt.
+- **Auf Störungen reagieren** – Stau, Flugausfall oder Zollbeschau bewertet die Engine sofort und
+  schlägt Handlungsoptionen mit Kosten vor; entschieden wird von der Leitstelle, mit Begründung.
+- **GDP-Nachweis** – Audit Trail mit Hashkette, Temperatur- und Zustellbericht als PDF, Freigabe
+  oder Quarantäne durch die Qualitätssicherung des Sponsors.
+- **Drei Rollen, drei Sichten** – Studienzentrum, Sponsor und Leitstelle sehen nur, was ihnen
+  zusteht; den Klarnamen eines Patienten sieht allein das Studienzentrum.
+- **Handy-App** – Tour über die Buchungsnummer live verfolgen, Touren buchen und Preise sehen.
+
+## Vorführung in zehn Minuten
+
+Vor dem Termin einmal „Demo zurücksetzen“ (rechts in der Simulationsleiste) wählen; dann beginnt
+die Vorführung mit sieben Sendungen in unterschiedlichen Phasen.
+
+1. **Control Tower** – Kennzahlen, Sendungsliste und Weltkarte. In der Karte auf „Rhein-Main“
+   umschalten: Zentrale Frankfurt mit vier Straßenrouten zum Flughafen.
+2. **Rollen wechseln** – oben zwischen Leitstelle, Sponsor und Studienzentrum umschalten. Die
+   Spalte „Patient“ zeigt nur dem Studienzentrum den Klarnamen, sonst das Pseudonym.
+3. **Buchen** – „Buchung“ öffnen, Studie wählen, Angebote mit Preisen vergleichen, ein Angebot
+   aufklappen (Preis im Detail) und verbindlich buchen.
+4. **Störfall** – Sendung `CC-2026-00007` (Berlin → Boston) öffnen, unter „Störungen“ die
+   „Zollbeschau am Zielflughafen (+24 h)“ melden. Die Prognose verschiebt sich um einen Tag, die
+   Engine empfiehlt Re-Icing am Zielflughafen (+140 €): „Option übernehmen“, Begründung eingeben,
+   „Umplanung bestätigen“.
+5. **Live-Simulation** – in der Simulationsleiste „Start“ und „10×“. Die Uhr hält bei jeder neuen
+   Warnung an; die Leitstelle quittiert mit Bewertung („Quittieren“).
+6. **GDP-Bericht** – Sendung `CC-2026-00003` (zugestellt) öffnen, „GDP-Bericht öffnen“, „Drucken /
+   als PDF speichern“. Als Sponsor (Organisation „Aurora Pacific Therapeutics“) freigeben oder
+   sperren.
+7. **Audit Trail** – jede Handlung mit Zeit, Rolle und Begründung; „Kette prüfen“ belegt, dass
+   nichts nachträglich geändert wurde; Export als CSV oder JSON.
+8. **Handy-App** – auf dem Handy `…/mobil` öffnen, `CC-2026-00005` eingeben und die Tour live
+   verfolgen; unter „Buchen“ eine Tour mit Preis buchen, die sofort in der Leitstelle erscheint.
 
 ## Start
 
@@ -53,7 +82,7 @@ npm run lint
 npm run build
 ```
 
-## Was M1 kann
+## Rollen, Stammdaten, Buchung und Audit Trail
 
 - **Rollenumschalter im Header** – Studienzentrum, Sponsor, Leitstelle. Die Sichtbarkeit wird über
   eine Datenprojektion durchgesetzt (`src/engine/rbac.ts`), nicht nur über ausgeblendete Felder: Der
@@ -67,11 +96,10 @@ npm run build
   zeigt Anfrage und Antwort.
 - **Audit Trail** – nur anhängend, mit SHA-256-Hashkette und Pflichtbegründung; die Kettenprüfung
   erkennt nachträgliche Änderungen.
-- **Karte** – TSafe-Zentrale (Am Kronberger Hang 3, 65824 Schwalbach am Taunus) mit vier realen
-  Straßenrouten zu CargoCity Süd und CargoCity Nord des Frankfurter Flughafens, dazu das weltweite
-  Netzwerk.
+- **Karte** – Zentrale Frankfurt (Osthafen) mit vier realen Straßenrouten zu CargoCity Süd und
+  CargoCity Nord des Frankfurter Flughafens, dazu das weltweite Netzwerk.
 
-## Was M2 kann
+## Routing und Störungen
 
 - **Transportkette** – jede Buchung wird automatisch geplant: First Mile (Straße), Main Leg
   (Exportabfertigung, Flüge, Umladung, Importabfertigung) und Last Mile (Straße), mit Soll und
@@ -85,7 +113,7 @@ npm run build
   Anschluss ist verpasst.
 - **Handlungsoptionen** – bei Gefährdung schlägt die Engine Alternativen vor: späterer Flug,
   Umladung über einen Hub mit Re-Icing, Ausweichflughafen mit Road Feeder, Ausweichroute auf der
-  Straße (ab der TSafe-Zentrale auf den vermessenen Routen), Re-Icing am Zielflughafen. Wirksam wird
+  Straße (ab der Zentrale Frankfurt auf den vermessenen Routen), Re-Icing am Zielflughafen. Wirksam wird
   eine Option erst, wenn die Leitstelle sie mit Begründung bestätigt; das steht im Audit Trail.
 - **Routenkarte** – die Kette einer Sendung auf der Karte, umschaltbar auf First Mile, Main Leg und
   Last Mile.
@@ -93,7 +121,7 @@ npm run build
 Der Flugplan ist ein Demo-Flugplan: Relationen und Flugzeiten sind realistisch, Flugnummern und
 Abflugzeiten erfunden. Eine vollautomatische Flugumbuchung wird bewusst nicht simuliert.
 
-## Was M3 kann
+## Live-Simulation und Telemetrie
 
 - **Simulationsuhr** – Leiste unter der Navigation: Start/Pause, 1×/2×/5×/10× (1× = eine simulierte
   Minute je Sekunde), „+1 h“ und „Nächstes Ereignis“. Die Uhr ist die Systemzeit der Demo; Status,
@@ -116,7 +144,7 @@ Abflugzeiten erfunden. Eine vollautomatische Flugumbuchung wird bewusst nicht si
 
 Messwerte sind simuliert (vereinfachtes Wärmemodell), keine Daten realer Geräte.
 
-## Was M4 kann
+## GDP-Bericht, Freigabe und Export
 
 - **GDP Temperature Excursion & Delivery Report** – je Sendung unter „GDP-Bericht“: Sendungs- und
   Loggerdaten, Transportverlauf mit Soll und Ist, Temperaturkurve mit Grenzen, Minimum, Maximum,
@@ -125,7 +153,7 @@ Messwerte sind simuliert (vereinfachtes Wärmemodell), keine Daten realer Gerät
   Unterwegs als Zwischenbericht, nach der Zustellung als Abschlussbericht.
 - **Druck und PDF** – „Drucken / als PDF speichern“ erzeugt über den Browser ein A4-Dokument; der
   Abruf steht im Audit Trail. Jeder Bericht trägt eine SHA-256-Prüfsumme über seinen Inhalt.
-- **Freigabe oder Quarantäne** – Nach der Zustellung bewertet T°Pulse die Messreihe (eingehalten,
+- **Freigabe oder Quarantäne** – Nach der Zustellung bewertet ColdChain Control die Messreihe (eingehalten,
   Abweichung, Exkursion) und empfiehlt Freigabe, Prüfung oder Sperre. Die Qualitätssicherung des
   Sponsors entscheidet mit Pflichtbegründung; die Leitstelle kann nur vorsorglich sperren. Eine
   Freigabe gegen die Empfehlung ist möglich, wird aber im Audit Trail als solche gekennzeichnet.
@@ -142,7 +170,7 @@ Unter `/mobil` liegt eine eigene, schlanke Oberfläche für das Handy. Sie kann 
 Touren **verfolgen** und Touren **buchen**. Navigation in die Leitstelle, Stammdaten, Audit Trail
 und Störungsmeldungen gibt es dort nicht.
 
-- **Verfolgen** – Buchungsnummer eingeben (z. B. `TP-2026-00003`; Leerzeichen und Kleinschreibung
+- **Verfolgen** – Buchungsnummer eingeben (z. B. `CC-2026-00003`; Leerzeichen und Kleinschreibung
   werden toleriert) und die Tour live sehen: wo die Sendung gerade ist, voraussichtliche Zustellung
   in Ortszeit des Empfängers, Verspätung gegenüber der Zusage, Zustand der Kühlkette mit letztem
   Messwert, Karte mit Position und der Verlauf der Meilensteine.
@@ -198,7 +226,7 @@ gehören Anmeldung, eine Datenbank und ein nicht erratbarer Tracking-Code dazu (
   Angebotsnummer kann als `offerId` im Buchungsauftrag mitgegeben werden.
 
 Der Tarif (`src/data/tariff.ts`, „DEMO-2026-1“) ist erfunden: keine Marktpreise und kein Angebot
-der TSafe Logistics GmbH. Alle Beträge netto in Euro.
+eines Unternehmens. Alle Beträge netto in Euro.
 
 ## Schnittstellen
 
@@ -218,13 +246,13 @@ der TSafe Logistics GmbH. Alle Beträge netto in Euro.
 | GET     | `/api/v1/openapi`                    | OpenAPI-3.1-Beschreibung                                 |
 | GET     | `/api/health`                        | Betriebsstatus                                           |
 
-Ist die Umgebungsvariable `TPULSE_WEBHOOK_SECRET` gesetzt, verlangt der Telemetrie-Webhook den
-Header `X-TPulse-Signature: sha256=<hex>` (HMAC-SHA256 über den unveränderten Body). Ohne die
+Ist die Umgebungsvariable `COLDCHAIN_WEBHOOK_SECRET` gesetzt, verlangt der Telemetrie-Webhook den
+Header `X-ColdChain-Signature: sha256=<hex>` (HMAC-SHA256 über den unveränderten Body). Ohne die
 Variable werden Messungen unsigniert angenommen – nur für die Demo gedacht.
 
 Die Demo rechnet in Simulationszeit. Die Buchungsmaske nennt dem Server ihre Uhr im Header
-`X-TPulse-Demo-Clock`, damit „abholbereit ab“ gegen dieselbe Zeit geprüft wird. Mit
-`TPULSE_DEMO_CLOCK=off` gilt allein die Serverzeit.
+`X-ColdChain-Demo-Clock`, damit „abholbereit ab“ gegen dieselbe Zeit geprüft wird. Mit
+`COLDCHAIN_DEMO_CLOCK=off` gilt allein die Serverzeit.
 
 Beispiel:
 
@@ -264,7 +292,7 @@ Details, Modellannahmen und Grenzen: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md
 
 ## Verhältnis zum Route-Optimizer
 
-T°Pulse ist ein eigenständiges Projekt in einem eigenen Repository. Es greift nicht auf das
+ColdChain Control ist ein eigenständiges Projekt in einem eigenen Repository. Es greift nicht auf das
 Repository `route-optimizer` zu und verändert dort nichts. Übernommen und nach TypeScript übertragen
 wurden bewährte Ansätze: Luftlinie × Umwegfaktor als Distanzschätzung, das Modell für Audit-Einträge
 und Rechte, die Design-Tokens und die Leaflet-Einbindung.
@@ -272,18 +300,18 @@ und Rechte, die Design-Tokens und die Leaflet-Einbindung.
 ## Container
 
 ```bash
-docker build -t tpulse .
+docker build -t coldchain-control .
 ```
 
 ```bash
-docker run --rm -p 8080:8080 tpulse
+docker run --rm -p 8080:8080 coldchain-control
 ```
 
 Das Image lauscht auf `PORT` (Standard 8080).
 
 ## Betrieb als Webapp (Google Cloud Run)
 
-T°Pulse läuft als **ein** Cloud-Run-Dienst (`tpulse`): Webapp, Handy-App und API. Die
+ColdChain Control läuft als **ein** Cloud-Run-Dienst (`coldchain-control`): Webapp, Handy-App und API. Die
 Bereitstellung geht wie beim Routenoptimierer mit einem Befehl, am einfachsten in der
 [Google Cloud Shell](https://shell.cloud.google.com) (dort ist `gcloud` schon angemeldet):
 
@@ -305,14 +333,14 @@ Das Skript
 2. prüft, dass es keinen fremden Dienst überschreibt (siehe unten),
 3. baut das Image mit Cloud Build aus dem Dockerfile und stellt es in `europe-west3` (Frankfurt)
    bereit: höchstens eine Instanz, keine dauerhaft laufende Instanz, also Kosten nur bei Nutzung,
-4. hält den Speicher klein (ältere Images von T°Pulse werden gelöscht),
+4. hält den Speicher klein (ältere Images von ColdChain Control werden gelöscht),
 5. gibt die Adressen der Webapp und der Handy-App (`…/mobil`) aus.
 
 Aktualisieren nach Codeänderungen: `git pull`, dann das Skript erneut ausführen.
 
-**Das bestehende Projekt bleibt unberührt.** T°Pulse kann im selben Google-Cloud-Projekt wie der
-Routenoptimierer laufen. Das Skript legt nur den Dienst `tpulse` an, kennzeichnet ihn mit
-`app=tpulse` und bricht ab, falls es unter diesem Namen schon einen Dienst ohne diese
+**Das bestehende Projekt bleibt unberührt.** ColdChain Control kann im selben Google-Cloud-Projekt wie der
+Routenoptimierer laufen. Das Skript legt nur den Dienst `coldchain-control` an, kennzeichnet ihn
+mit `app=coldchain-control` und bricht ab, falls es unter diesem Namen schon einen Dienst ohne diese
 Kennzeichnung gibt. Vorhandene Bereinigungsregeln für Container-Images lässt es unverändert,
 Secrets, Schlüssel, Firestore und andere Dienste fasst es nicht an.
 
@@ -320,7 +348,7 @@ Secrets, Schlüssel, Firestore und andere Dienste fasst es nicht an.
 | --------------------- | ---------------------------------------------------------------------- |
 | `PROJECT_ID`          | Projekt-ID (Standard: wird ermittelt oder abgefragt)                   |
 | `REGION`              | Region (Standard: `europe-west3`)                                      |
-| `SERVICE`             | Name des Dienstes (Standard: `tpulse`)                                 |
+| `SERVICE`             | Name des Dienstes (Standard: `coldchain-control`)                      |
 | `PUBLIC`              | `true` (Standard): ohne Anmeldung erreichbar; `false`: nur mit IAM     |
 | `WEBHOOK_SECRET_NAME` | Vorhandenes Secret im Secret Manager für die HMAC-Prüfung der Webhooks |
 

@@ -2,10 +2,10 @@
 
 ## Grundsatz
 
-T°Pulse ist eine Next.js-Anwendung (App Router, `output: "standalone"`). Die Fachlogik liegt als
+ColdChain Control ist eine Next.js-Anwendung (App Router, `output: "standalone"`). Die Fachlogik liegt als
 reines, frameworkfreies TypeScript in `src/engine` und ist ohne Browser testbar. Der Zustand der Demo
 (Sendungen, Audit Trail, Rolle, Sprache) lebt im Browser (`localStorage`, Schlüssel
-`tpulse:state:v1`); es gibt keine Datenbank. Der Server stellt nur die Schnittstellen bereit.
+`coldchain:state:v1`); es gibt keine Datenbank. Der Server stellt nur die Schnittstellen bereit.
 
 ```
 Browser                                   Server (Next.js / Cloud Run)
@@ -67,8 +67,8 @@ Sendung selbst legt der Browser im Store an, weil die Demo keine serverseitige P
   werden über die laufende Nummer erkannt.
 - **Pull:** `LoggerProvider.fetchReadings(deviceId, since)`; `HttpLoggerProvider` liest gegen
   `GET /api/v1/telemetry/{deviceId}`.
-- **Absicherung:** HMAC-SHA256 über den Body im Header `X-TPulse-Signature`, wenn
-  `TPULSE_WEBHOOK_SECRET` gesetzt ist.
+- **Absicherung:** HMAC-SHA256 über den Body im Header `X-ColdChain-Signature`, wenn
+  `COLDCHAIN_WEBHOOK_SECRET` gesetzt ist.
 
 Die drei Loggertypen sind generische Geräteklassen (Mobilfunk-Echtzeitlogger, Kryo-Logger mit
 PT100-Fühler, USB-PDF-Logger) und keine Produkte eines bestimmten Herstellers. Für die Anbindung
@@ -85,7 +85,7 @@ Neustart verloren und wird zwischen mehreren Cloud-Run-Instanzen nicht geteilt.
 ## Geodaten und Routen
 
 - Koordinaten der Standorte: Geokodierung über Nominatim (OpenStreetMap).
-- `src/data/hqRoutes.ts`: vier Straßenrouten von der TSafe-Zentrale zu CargoCity Süd und CargoCity
+- `src/data/hqRoutes.ts`: vier Straßenrouten von der Zentrale Frankfurt zu CargoCity Süd und CargoCity
   Nord (Tor 26), einmalig mit OSRM berechnet und als statische Daten abgelegt. Die App ruft zur
   Laufzeit keinen Routing-Dienst auf. Fahrzeiten sind Free-Flow-Werte ohne Verkehrslage.
 - Übrige Straßenstrecken: Luftlinie (Haversine) × Umwegfaktor 1,3 (`src/engine/geo.ts`).
@@ -95,7 +95,7 @@ Neustart verloren und wird zwischen mehreren Cloud-Run-Instanzen nicht geteilt.
 
 `src/engine/routing.ts` bewertet eine Transportkette in einem Vorwärtsdurchlauf (`evaluate`):
 
-1. **First Mile:** Abholung → Abflughafen. Ab der TSafe-Zentrale auf der vermessenen Route
+1. **First Mile:** Abholung → Abflughafen. Ab der Zentrale Frankfurt auf der vermessenen Route
    (Fahrzeit ohne Verkehr × 1,25 + 10 min Übergabe), sonst Luftlinie × 1,3 mit Geschwindigkeit nach
    Entfernungsklasse (35, 60 oder 75 km/h).
 2. **Main Leg:** Exportabfertigung bis zum Abflug, Flüge, Umladung am Hub, Importabfertigung. Die
@@ -201,8 +201,8 @@ Der Temperaturtrend zählt nur, wenn er sich von der Solltemperatur entfernt, mi
 lang nicht bewertet. Warnungen ab „Warnung“ quittiert die Leitstelle mit einer Bewertung.
 
 **Demo-Uhr der Buchungsschnittstelle.** Die Buchungsmaske sendet die Simulationszeit im Header
-`X-TPulse-Demo-Clock`; `POST /api/v1/bookings` prüft „abholbereit ab“ gegen diese Zeit. Mit
-`TPULSE_DEMO_CLOCK=off` wird der Header ignoriert.
+`X-ColdChain-Demo-Clock`; `POST /api/v1/bookings` prüft „abholbereit ab“ gegen diese Zeit. Mit
+`COLDCHAIN_DEMO_CLOCK=off` wird der Header ignoriert.
 
 ## Preise und Angebote
 
@@ -243,7 +243,7 @@ Vertragsfrage und wird hier nicht entschieden; die Demo weist sie lediglich aus.
 Aus dem Projekt `route-optimizer` wurden Ansätze übernommen und nach TypeScript übertragen; es wird
 kein Code von dort importiert oder zur Laufzeit aufgerufen.
 
-| T°Pulse            | Vorbild im Route-Optimizer                 |
+| ColdChain Control  | Vorbild im Route-Optimizer                 |
 | ------------------ | ------------------------------------------ |
 | `engine/geo.ts`    | Haversine und Umwegfaktor (`tms/geo.py`)   |
 | `engine/audit.ts`  | Audit-Eintragsmodell, ergänzt um Hashkette |
@@ -363,10 +363,10 @@ Arbeitsspeicher hält; ein Neustart leert sie. Standard ist ein öffentlich erre
 (`PUBLIC=false` beschränkt ihn auf IAM). Das Webhook-Geheimnis kommt aus dem Secret Manager, nicht
 aus dem Image.
 
-Das Skript ändert im Projekt nur den eigenen Dienst: Es kennzeichnet ihn mit `app=tpulse` und
+Das Skript ändert im Projekt nur den eigenen Dienst: Es kennzeichnet ihn mit `app=coldchain-control` und
 bricht ab, wenn unter dem Namen ein Dienst ohne diese Kennzeichnung besteht. Bereinigungsregeln
 im gemeinsamen Repository `cloud-run-source-deploy` setzt es nur, wenn dort noch keine stehen, und
-dann beschränkt auf die Images von T°Pulse.
+dann beschränkt auf die Images von ColdChain Control.
 
 ## Bewusst nicht umgesetzt
 

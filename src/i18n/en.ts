@@ -3,7 +3,7 @@ import type { de } from "./de";
 export const en: Record<keyof typeof de, string> = {
   // Shell
   "shell.footer":
-    "T°Pulse is a demonstrator running on simulated data. Sponsors, CROs, laboratories and studies are fictitious; there is no connection to production systems.",
+    "ColdChain Control is a demonstrator running on simulated data. Sponsors, CROs, laboratories and studies are fictitious; there is no connection to production systems.",
   "shell.identity": "Select organisation",
   "shell.language": "Language",
   "shell.navigation": "Main navigation",
@@ -27,7 +27,7 @@ export const en: Record<keyof typeof de, string> = {
 
   // Control Tower
   "tower.title": "Control Tower",
-  "tower.subtitle": "Shipments, network and routes from the TSafe headquarters at a glance.",
+  "tower.subtitle": "Shipments, network and routes from the Frankfurt headquarters at a glance.",
   "tower.newBooking": "New booking",
   "kpi.open": "Open shipments",
   "kpi.loggers": "Data loggers available",
@@ -58,7 +58,7 @@ export const en: Record<keyof typeof de, string> = {
   "map.view": "Map extent",
   "map.viewRheinMain": "Rhine-Main",
   "map.viewWorld": "Worldwide",
-  "map.hqLabel": "TSafe HQ",
+  "map.hqLabel": "Frankfurt HQ",
   "map.routesTitle": "Headquarters → Frankfurt Airport",
   "map.routesNote":
     "Road routes from OpenStreetMap data (OSRM). Drive times without traffic; solid = default route, dashed = alternative route.",
@@ -96,7 +96,7 @@ export const en: Record<keyof typeof de, string> = {
   "booking.prefillHint": "Door-to-door chain, packaging and data logger of the selected study.",
   "booking.exchangeTitle": "Interface call",
   "booking.exchangeRequest": "Order from {system}",
-  "booking.exchangeResponse": "Response from T°Pulse",
+  "booking.exchangeResponse": "Response from ColdChain Control",
   "booking.forbiddenTitle": "No booking in this role",
   "booking.forbiddenText":
     "Bookings are created by the site, the sponsor of the study or the control tower.",
@@ -219,7 +219,7 @@ export const en: Record<keyof typeof de, string> = {
   "api.request": "Request",
   "api.response": "Response",
   "api.note":
-    "If TPULSE_WEBHOOK_SECRET is set, the webhook requires the X-TPulse-Signature header (HMAC-SHA256 of the body). Readings are held in the memory of one server instance and are lost on restart.",
+    "If COLDCHAIN_WEBHOOK_SECRET is set, the webhook requires the X-ColdChain-Signature header (HMAC-SHA256 of the body). Readings are held in the memory of one server instance and are lost on restart.",
 
   // Audit trail
   "audit.title": "Audit trail",
@@ -313,7 +313,7 @@ export const en: Record<keyof typeof de, string> = {
   "route.focus.all": "Entire route",
   "route.mapTitle": "Route on the map",
   "route.mapNote":
-    "Flights as great circles; road legs from the TSafe headquarters on the surveyed route, otherwise as a straight line.",
+    "Flights as great circles; road legs from the Frankfurt headquarters on the surveyed route, otherwise as a straight line.",
   "hold.title": "Hold-time budget",
   "hold.subtitle": "The qualified hold time runs from pack-out and restarts after re-icing.",
   "hold.packout": "Pack-out",
@@ -390,7 +390,7 @@ export const en: Record<keyof typeof de, string> = {
   "action.route.reroute": "Route replanned",
   "action.disruption.report": "Disruption reported",
   "action.disruption.clear": "Disruption cleared",
-  // Simulation, Live-Tracking, Telemetrie und Warnungen (Meilenstein 3)
+  // Simulation, Live-Tracking, Telemetrie und Warnungen
   "kpi.moving": "In transit",
   "kpi.movingHint": "{chilled} chilled · {frozen} on dry ice",
   "kpi.alerts": "Open alerts",
@@ -712,7 +712,7 @@ export const en: Record<keyof typeof de, string> = {
   "report.hold.used": "Used (longest section)",
   "report.hold.margin": "Reserve",
   "report.hold.reicings": "Re-icing en route",
-  "report.sign.prepared": "Prepared by: TSafe Logistics GmbH, control tower",
+  "report.sign.prepared": "Prepared by: ColdChain Control, control tower",
   "report.sign.approved": "Reviewed and decided: sponsor quality assurance",
   "report.sign.fields": "Name, date, signature",
   "report.checksum": "Report checksum (SHA-256)",
@@ -728,9 +728,9 @@ export const en: Record<keyof typeof de, string> = {
   "track.number": "Booking number",
   "track.submit": "Show tour",
   "track.invalid":
-    "This is not a valid booking number. It has the form TP-YYYY-NNNNN, for example TP-2026-00003.",
+    "This is not a valid booking number. It has the form CC-YYYY-NNNNN, for example CC-2026-00003.",
   "track.whereToFind": "The booking number is shown in the booking confirmation.",
-  "track.demoHint": "Demo: the sample tours have the numbers TP-2026-00001 to TP-2026-00007.",
+  "track.demoHint": "Demo: the sample tours have the numbers CC-2026-00001 to CC-2026-00007.",
   "track.loading": "Loading tour …",
   "track.notFoundTitle": "No tour found with the number {number}",
   "track.notFoundText":
@@ -773,7 +773,7 @@ export const en: Record<keyof typeof de, string> = {
 
   // Phone app: book and track
   "mobile.app": "Book & track",
-  "mobile.footer": "T°Pulse App · demonstrator with simulated data",
+  "mobile.footer": "ColdChain Control App · demonstrator with simulated data",
   "mobile.tab.track": "Track",
   "mobile.tab.book": "Book",
   "mobile.bookTitle": "Book a tour",

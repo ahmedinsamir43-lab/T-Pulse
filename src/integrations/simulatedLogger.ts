@@ -22,7 +22,7 @@ function strip(reading: TelemetryReading & { receivedAt?: Iso }): TelemetryReadi
 
 export class SimulatedLoggerProvider implements LoggerProvider {
   readonly id = "simulation";
-  readonly label = "T°Pulse Simulation";
+  readonly label = "ColdChain Control Simulation";
 
   constructor(private readonly source: () => SimulationSource) {}
 

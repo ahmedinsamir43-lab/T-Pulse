@@ -1,5 +1,5 @@
 /**
- * Fachmodell von T°Pulse. Framework-frei; wird von Engine, Store, API-Routen und UI geteilt.
+ * Fachmodell von ColdChain Control. Framework-frei; wird von Engine, Store, API-Routen und UI geteilt.
  * Zeitstempel sind ISO-8601 in UTC, die Anzeige erfolgt in der Ortszeit des jeweiligen Knotens.
  */
 
@@ -220,7 +220,7 @@ export type PriceGroup = "equipment" | "road" | "air" | "handling" | "service";
 
 /** Eine Position der Kalkulation. Beträge netto in der Währung des Tarifs. */
 export interface PriceLine {
-  /** Eindeutig je Kalkulation, z. B. air:tpx401 oder import:bos */
+  /** Eindeutig je Kalkulation, z. B. air:ccx401 oder import:bos */
   key: string;
   code: PriceCode;
   group: PriceGroup;
@@ -299,7 +299,7 @@ export interface FlightRef {
 
 /** Gewählter Weg einer Sendung: Straße, Flüge, Re-Icing-Stationen. */
 export interface Itinerary {
-  /** Vermessene Straßenroute der First Mile (nur ab TSafe-Zentrale) */
+  /** Vermessene Straßenroute der First Mile (nur ab der Zentrale Frankfurt) */
   firstMileRouteId?: string;
   flights: FlightRef[];
   destAirportId: string;

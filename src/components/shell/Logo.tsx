@@ -1,4 +1,4 @@
-/** Wortmarke T°Pulse: Temperaturpunkt und Pulslinie. */
+/** Bildmarke von ColdChain Control: Temperaturpunkt und Pulslinie. */
 export function Logo({ className = "" }: { className?: string }) {
   return (
     <svg viewBox="0 0 40 40" className={className} aria-hidden>

@@ -3,8 +3,8 @@ import type { MetadataRoute } from "next";
 /** Web-App-Manifest: Die Handy-App lässt sich auf dem Startbildschirm installieren. */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "T°Pulse App",
-    short_name: "T°Pulse",
+    name: "ColdChain Control App",
+    short_name: "ColdChain",
     description: "Kühlketten-Touren buchen, Preise sehen und live verfolgen",
     lang: "de",
     start_url: "/mobil",

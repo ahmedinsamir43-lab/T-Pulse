@@ -8,11 +8,11 @@ import { DEFAULT_THEME, THEME_INIT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "T°Pulse", template: "%s · T°Pulse" },
-  description: "T°Pulse – Intelligent Cold-Chain & Routing Engine",
-  applicationName: "T°Pulse",
+  title: { default: "ColdChain Control", template: "%s · ColdChain Control" },
+  description: "ColdChain Control – Intelligent Cold-Chain & Routing Engine",
+  applicationName: "ColdChain Control",
   icons: { apple: "/icons/apple-touch-icon.png" },
-  appleWebApp: { capable: true, title: "T°Pulse", statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: "ColdChain Control", statusBarStyle: "black-translucent" },
 };
 
 export const viewport: Viewport = {

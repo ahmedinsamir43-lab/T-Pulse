@@ -10,7 +10,7 @@ export interface ChartSegment {
   id: string;
   from: number;
   to: number;
-  /** Kurzbezeichnung im Band, z. B. „TPX401“ */
+  /** Kurzbezeichnung im Band, z. B. „CCX401“ */
   short: string;
   title: string;
 }

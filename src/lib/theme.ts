@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 
 export type Theme = "dark" | "light";
-export const THEME_STORAGE_KEY = "tpulse:theme";
+export const THEME_STORAGE_KEY = "coldchain:theme";
 export const DEFAULT_THEME: Theme = "dark";
 
 /**

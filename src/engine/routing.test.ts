@@ -43,7 +43,7 @@ function disrupt(shipment: Shipment, preset: DisruptionPreset): Shipment {
 
 const boston = () => booked("study-hlx-onc-301", "org-charite", "2026-12-10T00:00:00Z");
 const singapore = () => booked("study-nvr-imm-207", "org-ukf", "2026-12-10T15:00:00Z");
-const princeton = () => booked("study-nvr-api-112", "org-tsafe", "2026-12-10T02:00:00Z");
+const princeton = () => booked("study-nvr-api-112", "org-hq", "2026-12-10T02:00:00Z");
 const minutes = (from: string, to: string) =>
   (new Date(to).getTime() - new Date(from).getTime()) / 60000;
 
@@ -145,14 +145,15 @@ describe("Erstplanung", () => {
     expect(plan.deliveryWaitMin).toBeGreaterThan(0);
   });
 
-  it("nutzt ab der TSafe-Zentrale die vermessene Straßenroute", () => {
+  it("nutzt ab der Zentrale die vermessene Straßenroute", () => {
     const plan = planOf(princeton())!;
     const first = plan.steps[0]!;
-    expect(first.roadRouteId).toBe("hq-fra-sued-a5");
-    expect(first.distanceKm).toBe(20.9);
-    // 20 min ohne Verkehr × 1,25 + 10 min Übergabe
-    expect(first.requiredMin).toBe(35);
-    expect(roadLeg("tsafe-hq", "fra-ccs", "hq-fra-sued-hoechst").durationMin).toBe(50);
+    expect(first.roadRouteId).toBe("hq-fra-sued-a3");
+    expect(first.distanceKm).toBe(22.8);
+    // 24 min ohne Verkehr × 1,25 + 10 min Übergabe
+    expect(first.requiredMin).toBe(40);
+    // Stadtroute: 31 min × 1,25, gerundet, + 10 min Übergabe
+    expect(roadLeg("hq-frankfurt", "fra-ccs", "hq-fra-sued-stadt").durationMin).toBe(49);
   });
 
   it("ist deterministisch", () => {
@@ -259,13 +260,13 @@ describe("Umplanung", () => {
     expect(new Set(options.map((option) => option.id)).size).toBe(options.length);
   });
 
-  it("schlägt ab der Zentrale die Ausweichroute über Höchst vor und hält den Flug", () => {
+  it("schlägt ab der Zentrale die Ausweichroute durch die Stadt vor und hält den Flug", () => {
     const shipment = disrupt(princeton(), "traffic");
     const original = planOf(princeton())!;
     const options = proposeOptions(shipment);
     const road = options[0]!;
     expect(road.tags).toEqual(["alt_road"]);
-    expect(road.itinerary.firstMileRouteId).toBe("hq-fra-sued-hoechst");
+    expect(road.itinerary.firstMileRouteId).toBe("hq-fra-sued-stadt");
     expect(road.itinerary.flights).toEqual(original.itinerary.flights);
     expect(road.plan.eta).toBe(original.eta);
     expect(options.some((option) => option.tags.join() === "next_flight")).toBe(true);

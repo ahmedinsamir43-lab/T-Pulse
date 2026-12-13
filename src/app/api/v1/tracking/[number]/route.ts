@@ -12,7 +12,7 @@ function problem(status: number, code: string, message: string) {
 export async function GET(_request: Request, { params }: { params: Promise<{ number: string }> }) {
   const bookingNumber = normalizeBookingNumber((await params).number);
   if (!bookingNumber) {
-    return problem(400, "invalid_booking_number", "Expected format TP-YYYY-NNNNN");
+    return problem(400, "invalid_booking_number", "Expected format CC-YYYY-NNNNN");
   }
   const published = getView(bookingNumber);
   if (!published) {

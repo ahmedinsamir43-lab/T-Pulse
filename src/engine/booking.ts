@@ -101,7 +101,7 @@ export function defaultReadyAt(now: Date, leadHours = 3): Iso {
 
 export function nextShipmentId(shipments: readonly Shipment[], now: Date): string {
   const year = now.getUTCFullYear();
-  const prefix = `TP-${year}-`;
+  const prefix = `CC-${year}-`;
   const highest = shipments
     .filter((shipment) => shipment.id.startsWith(prefix))
     .reduce((max, shipment) => Math.max(max, Number(shipment.id.slice(prefix.length)) || 0), 0);

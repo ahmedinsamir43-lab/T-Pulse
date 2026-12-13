@@ -1,7 +1,7 @@
 /**
  * Demo-Tarif für Preisauskunft und Buchung. Alle Sätze sind erfunden und dienen der
- * Darstellung einer transparenten Kalkulation; sie sind weder ein Angebot der TSafe Logistics
- * GmbH noch Marktpreise. Beträge netto in Euro. `cost` ist der angenommene Einstand der
+ * Darstellung einer transparenten Kalkulation; sie sind weder ein Angebot eines
+ * Unternehmens noch Marktpreise. Beträge netto in Euro. `cost` ist der angenommene Einstand der
  * Leistung und nur für die Leitstelle sichtbar.
  */
 export interface Rate {
