@@ -194,7 +194,7 @@ function parseView(reader: Reader, raw: unknown, path: string): TrackingView {
   const temperature = reader.bag(input.temperature, `${path}.temperature`);
   const bookingNumber = reader.text(input.bookingNumber, `${path}.bookingNumber`, 20);
   if (bookingNumber && !BOOKING_NUMBER.test(bookingNumber)) {
-    reader.fail(`${path}.bookingNumber`, "invalid", "Format TP-YYYY-NNNNN");
+    reader.fail(`${path}.bookingNumber`, "invalid", "Format CC-YYYY-NNNNN");
   }
   const steps = reader.list(input.steps, `${path}.steps`, MAX_STEPS);
   return {

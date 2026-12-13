@@ -2,11 +2,11 @@
  * Datenlogger-Schnittstelle.
  *
  * Push: Der Logger-Anbieter (bzw. dessen Cloud) sendet Messungen als Webhook an
- *   POST /api/v1/telemetry, signiert mit HMAC-SHA256 (Header X-TPulse-Signature).
+ *   POST /api/v1/telemetry, signiert mit HMAC-SHA256 (Header X-ColdChain-Signature).
  * Pull: GET /api/v1/telemetry/{deviceId}?since=… liefert die gepufferten Messungen.
  *
  * Anbieter mit eigenem Datenformat werden über einen Adapter angebunden, der auf
- * TelemetryMessage abbildet (siehe LoggerProvider). Die Simulation aus Meilenstein 3
+ * TelemetryMessage abbildet (siehe LoggerProvider). Die Simulation
  * implementiert dieselbe Schnittstelle.
  */
 import { findDevice } from "@/data/equipment";
@@ -14,7 +14,7 @@ import type { Iso, TelemetryReading } from "@/engine/types";
 
 import type { FieldError } from "./booking";
 
-export const SIGNATURE_HEADER = "x-tpulse-signature";
+export const SIGNATURE_HEADER = "x-coldchain-signature";
 export const MAX_READINGS_PER_MESSAGE = 500;
 
 export interface TelemetryMessage {
@@ -46,7 +46,7 @@ export interface LoggerProvider {
 /** Liest die von der Webhook-Schnittstelle gepufferten Messungen. */
 export class HttpLoggerProvider implements LoggerProvider {
   readonly id = "http";
-  readonly label = "T°Pulse Telemetry API";
+  readonly label = "ColdChain Control Telemetry API";
 
   constructor(private readonly baseUrl = "") {}
 

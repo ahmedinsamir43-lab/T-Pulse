@@ -11,8 +11,8 @@ const MAX_PER_DEVICE = 5000;
 type Store = Map<string, TelemetryReading[]>;
 
 // Next.js lädt Module im Entwicklungsmodus mehrfach; der Puffer hängt deshalb an globalThis.
-const holder = globalThis as typeof globalThis & { __tpulseTelemetry?: Store };
-const store: Store = (holder.__tpulseTelemetry ??= new Map());
+const holder = globalThis as typeof globalThis & { __coldchainTelemetry?: Store };
+const store: Store = (holder.__coldchainTelemetry ??= new Map());
 
 export function addReadings(
   deviceId: string,

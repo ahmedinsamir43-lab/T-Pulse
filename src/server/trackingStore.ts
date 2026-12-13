@@ -18,8 +18,8 @@ interface Published {
 export const LIVE_WINDOW_MS = 15_000;
 
 // Next.js lädt Module im Entwicklungsmodus mehrfach; der Stand hängt deshalb an globalThis.
-const holder = globalThis as typeof globalThis & { __tpulseTracking?: Published };
-const store: Published = (holder.__tpulseTracking ??= {
+const holder = globalThis as typeof globalThis & { __coldchainTracking?: Published };
+const store: Published = (holder.__coldchainTracking ??= {
   views: new Map(),
   publishedAt: null,
   asOf: null,

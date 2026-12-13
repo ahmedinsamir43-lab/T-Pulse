@@ -66,7 +66,7 @@ export function HoldBudget({ shipment, plan }: { shipment: Shipment; plan: Route
             >
               <div className={`h-full rounded-full ${fill}`} style={{ width: `${usedPct}%` }} />
               <div
-                className="tp-hatch absolute inset-y-0 right-0 border-l border-warn"
+                className="cc-hatch absolute inset-y-0 right-0 border-l border-warn"
                 style={{ width: `${bufferPct}%` }}
               />
             </div>

@@ -2,25 +2,27 @@
  * Netzwerk: Standorte und Organisationen.
  *
  * Reale Adressen dienen der Verortung auf der Karte. Sponsoren, CROs und Labore sind
- * erfunden; Geschäftsbeziehungen zwischen den genannten Einrichtungen sind Demodaten.
+ * erfunden; Geschäftsbeziehungen zwischen den genannten Einrichtungen sind Demodaten. Die
+ * Zentrale in Frankfurt am Main (Osthafen) ist ein angenommener Standort ohne Bezug zu einem
+ * realen Unternehmen.
  * Koordinaten der europäischen und nordamerikanischen Standorte: OpenStreetMap (Nominatim),
  * Abruf 2026-12-09. Die Standorte in Südamerika, Afrika, Asien und Australien sind auf wenige
  * hundert Meter genäherte Lagen und dienen nur der Darstellung.
  */
 import type { NetworkNode, Organization } from "@/engine/types";
 
-export const HQ_NODE_ID = "tsafe-hq";
+export const HQ_NODE_ID = "hq-frankfurt";
 
 export const NODES: NetworkNode[] = [
   {
     id: HQ_NODE_ID,
     kind: "hq",
-    name: "TSafe Logistics GmbH",
-    city: "Schwalbach am Taunus",
+    name: "Zentrale Frankfurt",
+    city: "Frankfurt am Main",
     country: "DE",
-    address: "Am Kronberger Hang 3, 65824 Schwalbach am Taunus",
-    lat: 50.1591608,
-    lng: 8.5363859,
+    address: "Osthafen, 60314 Frankfurt am Main",
+    lat: 50.10976,
+    lng: 8.72277,
     tz: "Europe/Berlin",
     capabilities: ["control_tower", "conditioning", "gdp_depot"],
   },
@@ -341,9 +343,9 @@ export const NODES: NetworkNode[] = [
 
 export const ORGANIZATIONS: Organization[] = [
   {
-    id: "org-tsafe",
+    id: "org-hq",
     kind: "logistics",
-    name: "TSafe Logistics GmbH",
+    name: "Zentrale Frankfurt",
     country: "DE",
     nodeId: HQ_NODE_ID,
     externalCode: "DE-DEPOT-01",

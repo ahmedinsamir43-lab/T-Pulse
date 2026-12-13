@@ -8,7 +8,7 @@ import { formatDuration } from "@/lib/format";
 
 type T = (key: TKey, vars?: TVars) => string;
 
-/** Aufenthaltsort in Worten, z. B. „Im Flug TPX401 · FRA → BOS“. */
+/** Aufenthaltsort in Worten, z. B. „Im Flug CCX401 · FRA → BOS“. */
 export function whereText(plan: RoutePlan, place: Whereabouts, now: number, t: T, lang: Lang) {
   const step = plan.steps[place.stepIndex];
   const node = place.nodeId ? code(getNode(place.nodeId)) : "";

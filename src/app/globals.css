@@ -164,30 +164,30 @@ body {
 }
 
 /* Karte (Leaflet): im dunklen Design invertierte OpenStreetMap-Kacheln */
-.tp-map.leaflet-container {
+.cc-map.leaflet-container {
   background: var(--surface-2);
   font-family: var(--font-sans);
 }
-[data-theme="dark"] .tp-map .leaflet-tile-pane {
+[data-theme="dark"] .cc-map .leaflet-tile-pane {
   filter: invert(1) hue-rotate(185deg) brightness(0.92) contrast(0.9) saturate(0.7);
 }
-.tp-map.leaflet-container .leaflet-control-attribution {
+.cc-map.leaflet-container .leaflet-control-attribution {
   background: color-mix(in srgb, var(--surface) 85%, transparent);
   color: var(--fg-subtle);
 }
-.tp-map.leaflet-container .leaflet-control-attribution a {
+.cc-map.leaflet-container .leaflet-control-attribution a {
   color: var(--accent-text);
 }
-.tp-map.leaflet-container .leaflet-bar a,
-.tp-map.leaflet-container .leaflet-bar a:hover {
+.cc-map.leaflet-container .leaflet-bar a,
+.cc-map.leaflet-container .leaflet-bar a:hover {
   background: var(--surface);
   color: var(--fg);
   border-color: var(--line);
 }
-.tp-map .leaflet-bar {
+.cc-map .leaflet-bar {
   border-color: var(--line-strong);
 }
-.tp-map .leaflet-tooltip {
+.cc-map .leaflet-tooltip {
   background: var(--surface);
   color: var(--fg);
   border: 1px solid var(--line-strong);
@@ -196,10 +196,10 @@ body {
   font-size: 12px;
   padding: 4px 8px;
 }
-.tp-map .leaflet-tooltip::before {
+.cc-map .leaflet-tooltip::before {
   display: none;
 }
-.tp-marker {
+.cc-marker {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -210,7 +210,7 @@ body {
   font-weight: 700;
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.35);
 }
-.tp-marker-hq {
+.cc-marker-hq {
   border-radius: 10px;
   background: var(--accent);
   color: var(--on-accent);
@@ -264,7 +264,7 @@ body {
 }
 
 /* Schraffur für den Sicherheitspuffer im Haltezeit-Budget */
-.tp-hatch {
+.cc-hatch {
   background-image: repeating-linear-gradient(
     135deg,
     color-mix(in srgb, var(--warn) 55%, transparent) 0 2px,
@@ -273,7 +273,7 @@ body {
 }
 
 /* Position einer Sendung auf der Karte */
-@keyframes tp-ping {
+@keyframes cc-ping {
   0% {
     transform: scale(0.6);
     opacity: 0.7;
@@ -283,7 +283,7 @@ body {
     opacity: 0;
   }
 }
-.tp-live {
+.cc-live {
   position: relative;
   width: 16px;
   height: 16px;
@@ -292,19 +292,19 @@ body {
   background: var(--accent);
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.4);
 }
-.tp-live::after {
+.cc-live::after {
   content: "";
   position: absolute;
   inset: -2px;
   border-radius: 999px;
   background: var(--accent);
-  animation: tp-ping 1.8s ease-out infinite;
+  animation: cc-ping 1.8s ease-out infinite;
 }
-.tp-live[data-tone="warn"],
-.tp-live[data-tone="warn"]::after {
+.cc-live[data-tone="warn"],
+.cc-live[data-tone="warn"]::after {
   background: var(--warn);
 }
-.tp-live[data-tone="bad"],
-.tp-live[data-tone="bad"]::after {
+.cc-live[data-tone="bad"],
+.cc-live[data-tone="bad"]::after {
   background: var(--bad);
 }

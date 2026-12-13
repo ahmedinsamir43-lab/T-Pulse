@@ -28,19 +28,19 @@ import type {
   StepKind,
 } from "./types";
 
-export const BOOKING_NUMBER = /^TP-\d{4}-\d{5}$/;
+export const BOOKING_NUMBER = /^CC-\d{4}-\d{5}$/;
 
 /** Höchstzahl der Stützpunkte je Abschnitt; vermessene Straßenrouten werden ausgedünnt. */
 export const MAX_PATH_POINTS = 64;
 
 /**
  * Buchungsnummer in Normalform. Toleriert Kleinschreibung, Leerzeichen und fehlende
- * Bindestriche („tp 2026 00003“); alles andere ist keine Buchungsnummer.
+ * Bindestriche („cc 2026 00003“); alles andere ist keine Buchungsnummer.
  */
 export function normalizeBookingNumber(input: string): string | null {
   const compact = input.toUpperCase().replace(/[^A-Z0-9]/g, "");
-  const match = /^TP(\d{4})(\d{5})$/.exec(compact);
-  return match ? `TP-${match[1]}-${match[2]}` : null;
+  const match = /^CC(\d{4})(\d{5})$/.exec(compact);
+  return match ? `CC-${match[1]}-${match[2]}` : null;
 }
 
 export interface TrackingPlace {

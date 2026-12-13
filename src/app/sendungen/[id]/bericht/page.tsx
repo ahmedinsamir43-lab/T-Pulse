@@ -177,10 +177,8 @@ export default function ReportPage() {
       >
         <header className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-fg pb-4">
           <div className="min-w-0">
-            <p className="text-lg font-semibold tracking-tight">T°Pulse</p>
-            <p className="text-[11px] text-fg-muted">
-              TSafe Logistics GmbH · Am Kronberger Hang 3 · 65824 Schwalbach am Taunus
-            </p>
+            <p className="text-lg font-semibold tracking-tight">ColdChain Control</p>
+            <p className="text-[11px] text-fg-muted">Control Tower · Zentrale Frankfurt am Main</p>
             <h1 className="mt-4 text-xl font-semibold leading-tight tracking-tight">
               GDP Temperature Excursion &amp; Delivery Report
             </h1>
@@ -606,7 +604,7 @@ export default function ReportPage() {
             {t("report.generatedBy", {
               actor:
                 session.role === "control"
-                  ? "TSafe Logistics GmbH · Control Tower"
+                  ? "ColdChain Control · Control Tower"
                   : getOrg(session.role === "site" ? session.siteOrgId : session.sponsorOrgId).name,
             })}
           </p>

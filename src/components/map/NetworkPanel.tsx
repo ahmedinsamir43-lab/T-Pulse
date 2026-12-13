@@ -13,7 +13,7 @@ import type { LivePoint } from "./leaflet";
 import { NetworkMap, ROUTE_STYLE, type MapView } from "./NetworkMap";
 
 /**
- * Karte mit TSafe-Zentrale und den Straßenrouten zum Frankfurter Flughafen; in der Weltansicht
+ * Karte mit der Zentrale Frankfurt und den Straßenrouten zum Frankfurter Flughafen; in der Weltansicht
  * zusätzlich die Relationen und die aktuellen Positionen der Sendungen.
  */
 export function NetworkPanel({

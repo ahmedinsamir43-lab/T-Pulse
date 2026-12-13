@@ -9,7 +9,7 @@ function problem(status: number, code: string, message: string, errors: unknown[
   return Response.json({ status, code, message, errors }, { status });
 }
 
-/** Signatur „sha256=<hex>“ über den unveränderten Body, Schlüssel TPULSE_WEBHOOK_SECRET. */
+/** Signatur „sha256=<hex>“ über den unveränderten Body, Schlüssel COLDCHAIN_WEBHOOK_SECRET. */
 function signatureValid(secret: string, raw: string, header: string | null): boolean {
   if (!header?.startsWith("sha256=")) return false;
   const expected = createHmac("sha256", secret).update(raw).digest();
@@ -23,9 +23,9 @@ export async function POST(request: Request) {
   if (Buffer.byteLength(raw) > MAX_BODY_BYTES) {
     return problem(413, "payload_too_large", "Body exceeds 512 KiB");
   }
-  const secret = process.env.TPULSE_WEBHOOK_SECRET;
+  const secret = process.env.COLDCHAIN_WEBHOOK_SECRET;
   if (secret && !signatureValid(secret, raw, request.headers.get(SIGNATURE_HEADER))) {
-    return problem(401, "invalid_signature", "Missing or invalid X-TPulse-Signature");
+    return problem(401, "invalid_signature", "Missing or invalid X-ColdChain-Signature");
   }
   let body: unknown;
   try {

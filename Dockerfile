@@ -1,5 +1,5 @@
-# T°Pulse: Next.js (output: "standalone"). Cloud Run setzt PORT (Standard 8080).
-# Laufzeitvariable (optional): TPULSE_WEBHOOK_SECRET für die HMAC-Prüfung der Logger-Webhooks.
+# ColdChain Control: Next.js (output: "standalone"). Cloud Run setzt PORT (Standard 8080).
+# Laufzeitvariable (optional): COLDCHAIN_WEBHOOK_SECRET für die HMAC-Prüfung der Logger-Webhooks.
 FROM node:22-slim AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./

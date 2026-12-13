@@ -17,8 +17,8 @@ export function MobileHeader() {
         <Link href="/mobil" className="flex min-w-0 items-center gap-2.5">
           <Logo className="h-9 w-9 shrink-0" />
           <span className="flex min-w-0 flex-col leading-tight">
-            <span className="text-lg font-bold tracking-tight text-fg">
-              T<span className="text-accent-text">°</span>Pulse
+            <span className="whitespace-nowrap text-base font-bold tracking-tight text-fg min-[380px]:text-lg">
+              ColdChain <span className="text-accent-text">Control</span>
             </span>
             <span className="text-[11px] font-medium tracking-wide text-fg-muted">
               {t("mobile.app")}

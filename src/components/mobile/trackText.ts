@@ -10,7 +10,7 @@ type T = (key: TKey, vars?: TVars) => string;
 const minutesUntil = (iso: string, from: string) =>
   (new Date(iso).getTime() - new Date(from).getTime()) / 60000;
 
-/** Titel eines Schritts, z. B. „Flug TPX 753 · SIN → SYD“. */
+/** Titel eines Schritts, z. B. „Flug CCX 753 · SIN → SYD“. */
 export function trackStepTitle(step: TrackingStep, t: T): string {
   switch (step.kind) {
     case "road": {

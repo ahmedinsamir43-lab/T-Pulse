@@ -37,13 +37,13 @@ function viewAt(shipment: Shipment, until: number) {
 
 describe("Buchungsnummer", () => {
   it("bringt übliche Schreibweisen in die Normalform", () => {
-    expect(normalizeBookingNumber("TP-2026-00003")).toBe("TP-2026-00003");
-    expect(normalizeBookingNumber("  tp 2026 00003 ")).toBe("TP-2026-00003");
-    expect(normalizeBookingNumber("tp202600003")).toBe("TP-2026-00003");
+    expect(normalizeBookingNumber("CC-2026-00003")).toBe("CC-2026-00003");
+    expect(normalizeBookingNumber("  cc 2026 00003 ")).toBe("CC-2026-00003");
+    expect(normalizeBookingNumber("cc202600003")).toBe("CC-2026-00003");
   });
 
   it("weist alles andere ab", () => {
-    for (const input of ["", "00003", "TP-2026-3", "TP-2026-000031", "XX-2026-00003", "../x"]) {
+    for (const input of ["", "00003", "CC-2026-3", "CC-2026-000031", "XX-2026-00003", "../x"]) {
       expect(normalizeBookingNumber(input)).toBeNull();
     }
   });
@@ -157,8 +157,8 @@ describe("Sicht der Sendungsverfolgung", () => {
 
   it("liefert Sichten für alle Sendungen, neueste zuerst", () => {
     const first = boston();
-    const second = { ...boston(), id: "TP-2026-00002", createdAt: "2026-12-09T21:00:00.000Z" };
+    const second = { ...boston(), id: "CC-2026-00002", createdAt: "2026-12-09T21:00:00.000Z" };
     const views = trackingViews([first, second], NOW.getTime() + 2 * HOUR);
-    expect(views.map((view) => view.bookingNumber)).toEqual(["TP-2026-00002", first.id]);
+    expect(views.map((view) => view.bookingNumber)).toEqual(["CC-2026-00002", first.id]);
   });
 });

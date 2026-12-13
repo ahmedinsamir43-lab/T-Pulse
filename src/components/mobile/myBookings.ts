@@ -40,6 +40,6 @@ export const useMyBookings = create<MyBookingsState>()(
         })),
       clear: () => set({ bookings: [] }),
     }),
-    { name: "tpulse:mobile:v1", version: 1 },
+    { name: "coldchain:mobile:v1", version: 1 },
   ),
 );

@@ -160,5 +160,5 @@ export function RouteMap({
     liveRef.current.bindTooltip(escapeHtml(position.label), { direction: "top", offset: [0, -10] });
   }, [ready, position]);
 
-  return <div ref={container} className={`tp-map z-0 ${className}`} role="application" />;
+  return <div ref={container} className={`cc-map z-0 ${className}`} role="application" />;
 }

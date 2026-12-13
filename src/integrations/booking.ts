@@ -66,12 +66,12 @@ export const OFFER_ID = /^OF-[0-9A-F]{8}$/;
 /**
  * Die Demo rechnet in Simulationszeit. Mit diesem Kopf nennt die Oberfläche dem Server ihre
  * Uhr, damit „abholbereit ab“ gegen dieselbe Zeit geprüft wird. Abschaltbar über
- * TPULSE_DEMO_CLOCK=off; im Produktivbetrieb gilt allein die Serverzeit.
+ * COLDCHAIN_DEMO_CLOCK=off; im Produktivbetrieb gilt allein die Serverzeit.
  */
-export const DEMO_CLOCK_HEADER = "x-tpulse-demo-clock";
+export const DEMO_CLOCK_HEADER = "x-coldchain-demo-clock";
 
 /** Bezugszeit einer Anfrage: Demo-Uhr aus dem Kopf, sonst Serverzeit. */
-export function requestClock(headers: Headers, demoClock = process.env.TPULSE_DEMO_CLOCK): Date {
+export function requestClock(headers: Headers, demoClock = process.env.COLDCHAIN_DEMO_CLOCK): Date {
   if (demoClock === "off") return new Date();
   const value = headers.get(DEMO_CLOCK_HEADER);
   const at = value ? new Date(value) : undefined;

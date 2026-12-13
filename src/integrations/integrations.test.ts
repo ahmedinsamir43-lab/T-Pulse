@@ -61,7 +61,7 @@ describe("Buchungsschnittstelle", () => {
       NOW,
     );
     expect(result.ok && result.ack.order).toMatchObject({
-      originOrgId: "org-tsafe",
+      originOrgId: "org-hq",
       source: "api_sap",
       references: { sapDeliveryNo: "IWRS-2026-118205" },
     });
@@ -405,7 +405,7 @@ describe("Auftragseingang der Handy-App", () => {
     const result = parseMobileOrder({
       ...order,
       orderId: "x",
-      actor: { role: "control", orgId: "org-tsafe" },
+      actor: { role: "control", orgId: "org-hq" },
       kitNumbers: [],
       offerId: "beliebig",
       quotedTotal: -1,
@@ -423,7 +423,7 @@ describe("Auftragseingang der Handy-App", () => {
     expect(
       parseMobileOrderResult({
         ok: true,
-        bookingNumber: "TP-2026-00008",
+        bookingNumber: "CC-2026-00008",
         loggerDeviceId: "RTC-240131",
         total: 1431.13,
       }).ok,
@@ -446,7 +446,7 @@ describe("Auftragseingang der Handy-App", () => {
 
     const booked = {
       ok: true as const,
-      bookingNumber: "TP-2026-00008",
+      bookingNumber: "CC-2026-00008",
       loggerDeviceId: "RTC-240131",
       total: 1431.13,
     };

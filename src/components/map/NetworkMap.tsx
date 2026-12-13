@@ -27,16 +27,16 @@ export type MapView = "rheinMain" | "world";
 
 /** Farbe je Route; durchgezogen = Standardroute, gestrichelt = Alternative. */
 export const ROUTE_STYLE: Record<string, { color: string; dash?: string }> = {
-  "hq-fra-sued-a5": { color: "#22b8d4" },
-  "hq-fra-sued-hoechst": { color: "#22b8d4", dash: "8 8" },
-  "hq-fra-nord-a5": { color: "#9b7bf7" },
-  "hq-fra-nord-a66": { color: "#9b7bf7", dash: "8 8" },
+  "hq-fra-sued-a3": { color: "#22b8d4" },
+  "hq-fra-sued-stadt": { color: "#22b8d4", dash: "8 8" },
+  "hq-fra-nord-a3": { color: "#9b7bf7" },
+  "hq-fra-nord-stadt": { color: "#9b7bf7", dash: "8 8" },
 };
 
-const RHEIN_MAIN_NODES = new Set(["tsafe-hq", "fra-ccs", "fra-lcc", "site-ukf"]);
+const RHEIN_MAIN_NODES = new Set(["hq-frankfurt", "fra-ccs", "fra-lcc", "site-ukf"]);
 
 /**
- * Netzwerkkarte: TSafe-Zentrale, Standorte, Flughäfen, Labore, Straßenrouten von der
+ * Netzwerkkarte: Zentrale Frankfurt, Standorte, Flughäfen, Labore, Straßenrouten von der
  * Zentrale zum Frankfurter Flughafen (OSRM) und Relationen der Studien (Großkreis).
  * Herkunft: Leaflet/OSM-Ansatz aus route-optimizer (components/dashboard/FleetMap.tsx).
  */
@@ -196,5 +196,5 @@ export function NetworkMap({
     }
   }, [ready, live]);
 
-  return <div ref={container} className={`tp-map z-0 ${className}`} role="application" />;
+  return <div ref={container} className={`cc-map z-0 ${className}`} role="application" />;
 }

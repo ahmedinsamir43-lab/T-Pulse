@@ -145,7 +145,7 @@ function Network() {
   const studies = useMemo(() => visibleStudies(session), [session]);
   const orgs = useMemo(() => {
     if (all) return ORGANIZATIONS;
-    const ids = new Set<string>(["org-tsafe"]);
+    const ids = new Set<string>(["org-hq"]);
     for (const study of studies) {
       [study.sponsorId, study.croId, study.destOrgId, ...study.originOrgIds].forEach((id) =>
         ids.add(id),
@@ -613,7 +613,7 @@ function Interfaces() {
             label="curl"
             value={`curl -X POST "$BASE_URL/api/v1/telemetry" \\
   -H "Content-Type: application/json" \\
-  -H "X-TPulse-Signature: sha256=$(printf '%s' "$BODY" | openssl dgst -sha256 -hmac "$TPULSE_WEBHOOK_SECRET" -hex | sed 's/^.* //')" \\
+  -H "X-ColdChain-Signature: sha256=$(printf '%s' "$BODY" | openssl dgst -sha256 -hmac "$COLDCHAIN_WEBHOOK_SECRET" -hex | sed 's/^.* //')" \\
   -d "$BODY"`}
           />
         )}
