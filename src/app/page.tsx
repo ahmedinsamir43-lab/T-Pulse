@@ -4,6 +4,7 @@ import {
   BellRing,
   ClipboardPlus,
   Cpu,
+  Inbox,
   PackageOpen,
   Route,
   ShieldAlert,
@@ -22,6 +23,7 @@ import { Kpi } from "@/components/ui/Kpi";
 import { LOGGER_DEVICES } from "@/data/equipment";
 import { whereabouts } from "@/engine/progress";
 import { can } from "@/engine/rbac";
+import { visibleRequests } from "@/engine/requests";
 import { currentTotal } from "@/engine/pricing";
 import { planOf } from "@/engine/routing";
 import { useT } from "@/i18n/useT";
@@ -36,6 +38,16 @@ export default function ControlTowerPage() {
   const role = useApp((state) => state.session.role);
   const allShipments = useApp((state) => state.shipments);
   const shipments = useVisibleShipments();
+  const session = useApp((state) => state.session);
+  const allRequests = useApp((state) => state.requests);
+  // Leitstelle: Anfragen, die auf Kalkulation warten; Kunden: Angebote, die auf Buchung warten
+  const pendingRequests = useMemo(
+    () =>
+      visibleRequests(session, allRequests).filter(
+        (item) => item.status === (session.role === "control" ? "open" : "offered"),
+      ).length,
+    [session, allRequests],
+  );
 
   const open = shipments.filter((s) => s.status === "booked" || s.status === "in_transit");
   const moving = open.filter((s) => s.status === "in_transit");
@@ -104,6 +116,23 @@ export default function ControlTowerPage() {
           </Link>
         )}
       </div>
+
+      {pendingRequests > 0 && (
+        <Link
+          href={role === "control" ? "/kalkulation" : "/buchung"}
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent bg-accent-soft px-4 py-3 text-sm transition hover:bg-accent-soft/70"
+        >
+          <span className="flex items-center gap-2.5 font-medium text-fg">
+            <Inbox className="h-4 w-4 shrink-0 text-accent-text" aria-hidden />
+            {t(role === "control" ? "request.noticeControl" : "request.noticeCustomer", {
+              count: pendingRequests,
+            })}
+          </span>
+          <span className="font-semibold text-accent-text">
+            {t(role === "control" ? "request.noticeControlLink" : "request.noticeCustomerLink")}
+          </span>
+        </Link>
+      )}
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
         <Kpi

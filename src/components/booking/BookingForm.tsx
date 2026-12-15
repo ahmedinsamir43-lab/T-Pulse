@@ -1,10 +1,11 @@
 "use client";
 
-import { CheckCircle2, CircleAlert, Lock, PlugZap, Send } from "lucide-react";
+import { CheckCircle2, CircleAlert, Lock, MessageSquareText, PlugZap, Send } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import { OfferList } from "@/components/booking/OfferList";
+import { RequestList } from "@/components/booking/RequestList";
 import { LaneChain } from "@/components/shipments/LaneChain";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -21,9 +22,11 @@ import {
   type BookingError,
   type BookingInput,
 } from "@/engine/booking";
+import { economics } from "@/engine/costing";
 import { offersFor, QUOTE_STEP_MS, quoteTime } from "@/engine/offers";
 import { withoutCost } from "@/engine/pricing";
 import { can, visibleStudies } from "@/engine/rbac";
+import { directBooking } from "@/engine/requests";
 import type { Study } from "@/engine/types";
 import type { TKey } from "@/i18n";
 import { useT } from "@/i18n/useT";
@@ -67,6 +70,8 @@ const ERROR_KEY: Record<ErrorCode, TKey> = {
   no_logger_available: "booking.error.no_logger_available",
   ready_in_past: "booking.error.ready_in_past",
   offer_unavailable: "booking.error.offer_unavailable",
+  price_on_request: "booking.error.price_on_request",
+  below_target: "booking.error.below_target",
   forbidden: "booking.error.forbidden",
   unreachable: "booking.error.unreachable",
 };
@@ -121,6 +126,7 @@ export function BookingForm(props: BookingFormProps = {}) {
 
   return (
     <div className="flex flex-col gap-6">
+      {!props.mobile && session.role !== "control" && <RequestList />}
       <Card title={t("booking.step1")} subtitle={t("booking.step1Hint")}>
         <div
           role="radiogroup"
@@ -217,6 +223,9 @@ function BookingDetails({
   const shipments = useApp((state) => state.shipments);
   const book = useApp((state) => state.book);
   const bookFromApi = useApp((state) => state.bookFromApi);
+  const requestTransport = useApp((state) => state.requestTransport);
+  const agreements = useApp((state) => state.agreements);
+  const targetPct = useApp((state) => state.targetMarginPct);
 
   const subjects = DEMO_SUBJECTS[originOrgId] ?? [];
   const showNames = can(session.role, "patient.view");
@@ -238,6 +247,7 @@ function BookingDetails({
   const [exchange, setExchange] = useState<Exchange | null>(null);
   const [busy, setBusy] = useState(false);
   const [offerChoice, setOfferChoice] = useState<string | undefined>(undefined);
+  const [requested, setRequested] = useState<string | null>(null);
 
   // Angebote zur Anfrage; der Preis gilt je Fünf-Minuten-Fenster der Simulationsuhr
   const deviceNow = useNow(QUOTE_STEP_MS);
@@ -251,16 +261,31 @@ function BookingDetails({
         : undefined,
     [study, originOrgId, readyIso, quoteNow],
   );
-  const offers = useMemo(
+  // Jedes Angebot wird gegen den Ziel-Deckungsbeitrag geprüft, bevor Kunden es sehen
+  const priced = useMemo(
     () =>
       draft
-        ? offersFor(draft, quoteNow).map((offer) =>
-            seeCost ? offer : { ...offer, quote: withoutCost(offer.quote) },
-          )
+        ? offersFor(draft, quoteNow).map((item) => ({
+            offer: seeCost ? item : { ...item, quote: withoutCost(item.quote) },
+            inTarget: economics(item.quote.total, item.quote.cost ?? 0, targetPct).meetsTarget,
+          }))
         : [],
-    [draft, quoteNow, seeCost],
+    [draft, quoteNow, seeCost, targetPct],
+  );
+  // Kunden sehen nur wirtschaftliche Angebote; die Leitstelle sieht alle, bucht aber keine
+  // unter dem Ziel
+  const offers = useMemo(
+    () => (seeCost ? priced : priced.filter((item) => item.inTarget)).map((item) => item.offer),
+    [priced, seeCost],
   );
   const offer = offers.find((item) => item.id === offerChoice) ?? offers[0];
+  const belowTarget =
+    offer !== undefined && !priced.find((item) => item.offer.id === offer.id)?.inTarget;
+  // Ohne Preisvereinbarung, oder wenn kein Angebot das Ziel erreicht, stellt der Kunde eine
+  // Anfrage; die Leitstelle kalkuliert und gibt ein Angebot frei
+  const direct = directBooking(session.role, agreements, { studyId: study.id, originOrgId });
+  const requestMode =
+    session.role !== "control" && (!direct || (priced.length > 0 && offers.length === 0));
 
   const info = useMemo(
     () => prefill(study.id, originOrgId, shipments),
@@ -295,6 +320,33 @@ function BookingDetails({
         to: info.destinationNode.city,
       });
     }
+  };
+
+  const sendRequest = () => {
+    setExchange(null);
+    setRequested(null);
+    const iso = fromLocalInput(readyAt);
+    if (!iso) return setResult({ ok: false, errors: ["ready_in_past"] });
+    const outcome = requestTransport(
+      {
+        studyId: study.id,
+        originOrgId,
+        readyAt: iso,
+        kitNumbers,
+        subject:
+          study.subjectBased && subjectId
+            ? { pseudonym: subjectId, name: showNames ? subject?.name : undefined }
+            : undefined,
+        remarks,
+        source: "manual",
+      },
+      t(reasonKey),
+    );
+    if (!outcome.ok) return setResult(outcome);
+    setResult(null);
+    setRequested(outcome.request.id);
+    setKits(suggestKitNumber(study, useApp.getState().shipments));
+    setRemarks("");
   };
 
   const submit = async () => {
@@ -541,56 +593,100 @@ function BookingDetails({
       </div>
 
       <Card
-        title={t("booking.step3")}
-        subtitle={t("booking.step3Hint")}
+        title={t(requestMode ? "request.step" : "booking.step3")}
+        subtitle={t(requestMode ? "request.stepHint" : "booking.step3Hint")}
         actions={
+          !requestMode &&
           offer && <Pill tone="idle">{t("offer.tariff", { tariff: offer.quote.tariffId })}</Pill>
         }
       >
-        {offers.length > 0 && draft ? (
-          <OfferList
-            draft={draft}
-            offers={offers}
-            selectedId={offer?.id}
-            onSelect={setOfferChoice}
-          />
+        {requestMode ? (
+          <>
+            <div className="flex items-start gap-3 rounded-xl border border-line bg-surface-2 p-4">
+              <MessageSquareText className="mt-0.5 h-5 w-5 shrink-0 text-accent-text" aria-hidden />
+              <div className="text-sm">
+                <p className="font-semibold text-fg">
+                  {t(direct ? "request.infoTitleTarget" : "request.infoTitle")}
+                </p>
+                <p className="mt-1 text-fg-muted">{t("request.infoText")}</p>
+              </div>
+            </div>
+            {mobile ? (
+              <p className="mt-4 text-sm text-fg-muted">{t("request.mobileHint")}</p>
+            ) : (
+              <div className="mt-6">
+                <Button
+                  variant="primary"
+                  icon={<Send className="h-4 w-4" aria-hidden />}
+                  onClick={sendRequest}
+                  disabled={!draft}
+                >
+                  {t("request.submit")}
+                </Button>
+              </div>
+            )}
+          </>
         ) : (
-          <p className="text-sm text-fg-muted">{t(draft ? "offer.none" : "offer.needReadyAt")}</p>
-        )}
-        <p className="mt-3 text-xs text-fg-subtle">{t("offer.note")}</p>
+          <>
+            {offers.length > 0 && draft ? (
+              <OfferList
+                draft={draft}
+                offers={offers}
+                selectedId={offer?.id}
+                onSelect={setOfferChoice}
+              />
+            ) : (
+              <p className="text-sm text-fg-muted">
+                {t(draft ? "offer.none" : "offer.needReadyAt")}
+              </p>
+            )}
+            <p className="mt-3 text-xs text-fg-subtle">{t("offer.note")}</p>
+            {belowTarget && (
+              <p className="mt-3 text-sm text-warn-text" role="status">
+                {t("booking.error.below_target")}
+              </p>
+            )}
 
-        <div className="mt-6 flex flex-wrap gap-3">
-          <Button
-            variant="primary"
-            icon={<Send className="h-4 w-4" aria-hidden />}
-            onClick={() => void submit()}
-            disabled={busy || (!remote && !info.device) || !offer}
-            className={mobile ? "h-12! w-full text-base" : ""}
-          >
-            {busy && remote
-              ? t("booking.sending")
-              : offer
-                ? t("booking.submitPrice", { price: formatMoney(offer.quote.total, lang) })
-                : t("booking.submit")}
-          </Button>
-          {!mobile && (
-            <Button
-              icon={<PlugZap className="h-4 w-4 text-violet-text" aria-hidden />}
-              onClick={autoBook}
-              disabled={busy || !info.device || !offer}
-            >
-              {t("booking.auto")}
-            </Button>
-          )}
-        </div>
-        {!mobile && (
-          <p className="mt-2 text-xs text-fg-subtle">
-            {t("booking.autoHint", { system: study.bookingSystem })}
-          </p>
+            <div className="mt-6 flex flex-wrap gap-3">
+              <Button
+                variant="primary"
+                icon={<Send className="h-4 w-4" aria-hidden />}
+                onClick={() => void submit()}
+                disabled={busy || (!remote && !info.device) || !offer || belowTarget}
+                className={mobile ? "h-12! w-full text-base" : ""}
+              >
+                {busy && remote
+                  ? t("booking.sending")
+                  : offer
+                    ? t("booking.submitPrice", { price: formatMoney(offer.quote.total, lang) })
+                    : t("booking.submit")}
+              </Button>
+              {!mobile && (
+                <Button
+                  icon={<PlugZap className="h-4 w-4 text-violet-text" aria-hidden />}
+                  onClick={autoBook}
+                  disabled={busy || !info.device || !offer || belowTarget}
+                >
+                  {t("booking.auto")}
+                </Button>
+              )}
+            </div>
+            {!mobile && (
+              <p className="mt-2 text-xs text-fg-subtle">
+                {t("booking.autoHint", { system: study.bookingSystem })}
+              </p>
+            )}
+          </>
         )}
 
         <div aria-live="polite" className="mt-4 flex flex-col gap-3">
           {result?.ok && <BookingSuccess id={result.id} logger={result.logger} mobile={mobile} />}
+          {requested && (
+            <div className="flex items-start gap-2 rounded-xl border border-good/40 bg-good-soft p-3 text-sm text-good-text">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+              <p>{t("request.sent", { id: requested })}</p>
+            </div>
+          )}
           {errors.length > 0 && (
             <div className="flex items-start gap-2 rounded-xl border border-bad/40 bg-bad-soft p-3 text-sm text-bad-text">
               <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />

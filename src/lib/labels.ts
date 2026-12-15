@@ -62,6 +62,13 @@ export const ACTION_KEY: Record<AuditAction, TKey> = {
   "shipment.quarantine": "action.shipment.quarantine",
   "report.export": "action.report.export",
   "costing.target": "action.costing.target",
+  "request.create": "action.request.create",
+  "request.release": "action.request.release",
+  "request.reject": "action.request.reject",
+  "request.decline": "action.request.decline",
+  "request.expire": "action.request.expire",
+  "agreement.grant": "action.agreement.grant",
+  "agreement.revoke": "action.agreement.revoke",
   "demo.seed": "action.demo.seed",
 };
 

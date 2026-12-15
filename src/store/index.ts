@@ -30,10 +30,22 @@ import {
   type DisruptionPreset,
 } from "@/engine/disruptions";
 import { TARIFF } from "@/data/tariff";
-import { clampTarget } from "@/engine/costing";
+import { clampTarget, economics } from "@/engine/costing";
 import { findOffer, offersFor, proposalCharge } from "@/engine/offers";
 import { currentTotal } from "@/engine/pricing";
 import { actorLabel, can, projectShipment } from "@/engine/rbac";
+import {
+  createRequest,
+  directBooking,
+  hasAgreement,
+  isExpired,
+  minReleasePrice,
+  relationKey,
+  releasedQuote,
+  requestInput,
+  validateRequest,
+  validUntil,
+} from "@/engine/requests";
 import { buildGdpReport, dispositionOptions } from "@/engine/report";
 import { activeDisruptions, planOf, proposeOptions, routeSummary } from "@/engine/routing";
 import { advance, clearable, type SimEvent } from "@/engine/simulation";
@@ -46,9 +58,12 @@ import type {
   DispositionDecision,
   Itinerary,
   Lang,
+  PriceAgreement,
+  ReleasedOffer,
   Role,
   Session,
   Shipment,
+  TransportRequest,
 } from "@/engine/types";
 import { translate, type TKey, type TVars } from "@/i18n";
 import type { BookingAck } from "@/integrations/booking";
@@ -60,6 +75,16 @@ import { simDate, simMs, useSim } from "./clock";
 export type BookResult =
   { ok: true; shipment: Shipment } | { ok: false; errors: (BookingError | "forbidden")[] };
 
+export type RequestResult =
+  { ok: true; request: TransportRequest } | { ok: false; errors: (BookingError | "forbidden")[] };
+
+export type ReleaseError =
+  "forbidden" | "not_open" | "offer_unavailable" | "below_target" | "note_required";
+export type ReleaseResult = { ok: true } | { ok: false; error: ReleaseError };
+
+/** Mindestlänge einer Begründung, wie bei allen Entscheidungen der Leitstelle. */
+const MIN_NOTE = 10;
+
 interface PersistedState {
   session: Session;
   lang: Lang;
@@ -69,6 +94,10 @@ interface PersistedState {
   simNow: string | null;
   /** Ziel-Deckungsbeitrag der Kalkulation in Prozent des Auftragswerts */
   targetMarginPct: number;
+  /** Transportanfragen der Kunden, älteste zuerst */
+  requests: TransportRequest[];
+  /** Relationen mit Preisvereinbarung: dort buchen Kunden ohne Rückfrage */
+  agreements: PriceAgreement[];
 }
 
 export interface RaisedAlert {
@@ -83,6 +112,25 @@ interface Actions {
   /** Ändert den Ziel-Deckungsbeitrag der Kalkulation (nur Leitstelle). */
   setTargetMargin: (pct: number) => boolean;
   book: (input: BookingInput, reason: string) => BookResult;
+  /** Stellt eine Anfrage an die Leitstelle (Kunde, Relation ohne Preisvereinbarung). */
+  requestTransport: (input: BookingInput, reason: string) => RequestResult;
+  /**
+   * Gibt zu einer Anfrage ein kalkuliertes Angebot frei. Der Preis muss den
+   * Ziel-Deckungsbeitrag erreichen; mit `grant` erhält die Relation eine Preisvereinbarung.
+   */
+  releaseRequest: (
+    requestId: string,
+    offerId: string,
+    price: number,
+    note: string,
+    grant: boolean,
+  ) => ReleaseResult;
+  rejectRequest: (requestId: string, reason: string) => boolean;
+  /** Bucht das freigegebene Angebot einer Anfrage zum freigegebenen Preis. */
+  acceptRequest: (requestId: string) => BookResult;
+  declineRequest: (requestId: string, reason: string) => boolean;
+  /** Erteilt oder widerruft die Preisvereinbarung einer Relation (nur Leitstelle). */
+  setAgreement: (studyId: string, originOrgId: string, active: boolean, reason: string) => boolean;
   bookFromApi: (ack: BookingAck) => BookResult;
   /** Bucht einen Auftrag aus der Handy-App im Namen des dort gewählten Kunden. */
   bookRemote: (order: MobileOrder) => MobileOrderResult;
@@ -143,6 +191,30 @@ function withRoute(shipment: Shipment, at: Date, offerId?: string): Shipment {
       originalEta: offer.plan.eta,
     },
     price: { ...offer.quote, quotedAt: at.toISOString(), offerId: offer.id, badges: offer.badges },
+  };
+}
+
+/**
+ * Planung und Preis aus einem freigegebenen Angebot: die Kette des Angebots zum freigegebenen
+ * Preis. Ist die Kette nicht mehr erreichbar, wird die Buchung abgelehnt.
+ */
+function withReleased(shipment: Shipment, released: ReleasedOffer, at: Date): Shipment {
+  const offer = findOffer(shipment, at.getTime(), released.offerId);
+  if (!offer?.plan.eta) throw new BookingRejected(["offer_unavailable"]);
+  return {
+    ...shipment,
+    route: {
+      version: 1,
+      itinerary: offer.itinerary,
+      pickupAt: offer.pickupAt,
+      originalEta: offer.plan.eta,
+    },
+    price: {
+      ...released.quote,
+      quotedAt: released.releasedAt,
+      offerId: released.offerId,
+      badges: offer.badges,
+    },
   };
 }
 
@@ -245,7 +317,29 @@ function simStart(current: Date): Date {
   );
 }
 
-function seed(lang: Lang, current: Date): Pick<PersistedState, "shipments" | "audit" | "simNow"> {
+/** Relationen, die zum Start eine Preisvereinbarung haben (häufig gebuchte Touren). */
+const SEED_AGREEMENTS: Pick<PriceAgreement, "studyId" | "originOrgId">[] = [
+  { studyId: "study-hlx-onc-301", originOrgId: "org-charite" },
+  { studyId: "study-nvr-imm-207", originOrgId: "org-ukf" },
+  { studyId: "study-nvr-api-112", originOrgId: "org-hq" },
+  { studyId: "study-apt-rsp-055", originOrgId: "org-depot-sin" },
+];
+
+function requestDetails(request: TransportRequest): AuditEntry["details"] {
+  return {
+    protocol: getStudy(request.studyId).protocol,
+    origin: request.originOrgId,
+    readyAt: request.readyAt,
+    kits: request.kitNumbers.join(", "),
+    // Nur das Pseudonym; Klartextnamen stehen nie im Audit Trail
+    subject: request.subject?.pseudonym ?? null,
+  };
+}
+
+function seed(
+  lang: Lang,
+  current: Date,
+): Pick<PersistedState, "shipments" | "audit" | "simNow" | "requests" | "agreements"> {
   const start = simStart(current);
   const hours = (h: number) => new Date(start.getTime() + h * 3600 * 1000);
   let audit: AuditEntry[] = appendAudit([], {
@@ -391,8 +485,39 @@ function seed(lang: Lang, current: Date): Pick<PersistedState, "shipments" | "au
       translate(lang, "audit.reason.routePlan"),
     );
   }
+  const agreements: PriceAgreement[] = SEED_AGREEMENTS.map((relation) => ({
+    ...relation,
+    since: hours(-48).toISOString(),
+    by: actorLabel({ role: "control", siteOrgId: "", sponsorOrgId: "" }),
+  }));
+  // Eine offene Anfrage, damit die Leitstelle zum Start etwas zu kalkulieren hat:
+  // Frankfurt → Tokio, eine Relation ohne Preisvereinbarung
+  const requester = ORGANIZATIONS.find((item) => item.id === "org-helix");
+  const request = createRequest(
+    {
+      studyId: "study-hlx-cgt-220",
+      originOrgId: "org-hq",
+      readyAt: hours(8).toISOString(),
+      kitNumbers: ["LOT-220-A0096"],
+      source: "manual",
+    },
+    [],
+    hours(-1),
+    { role: "sponsor", actor: requester?.name ?? "Sponsor" },
+  );
+  catchUp(hours(-1));
+  audit = appendAudit(audit, {
+    at: request.createdAt,
+    actorRole: "sponsor",
+    actor: request.requestedBy,
+    action: "request.create",
+    entityType: "request",
+    entityId: request.id,
+    reason: translate(lang, "audit.reason.seed"),
+    details: requestDetails(request),
+  });
   catchUp(start);
-  return { shipments, audit, simNow: start.toISOString() };
+  return { shipments, audit, simNow: start.toISOString(), requests: [request], agreements };
 }
 
 function bookingDetails(shipment: Shipment): AuditEntry["details"] {
@@ -417,6 +542,7 @@ function bookingDetails(shipment: Shipment): AuditEntry["details"] {
     reference:
       shipment.references.iwrsOrderId ??
       shipment.references.sapDeliveryNo ??
+      shipment.references.requestId ??
       shipment.references.bookingRef ??
       null,
   };
@@ -443,14 +569,14 @@ export const useApp = create<AppState>()(
         role: Role | "system",
         actor: string,
         reason: string,
+        released?: ReleasedOffer,
       ): BookResult => {
         const now = simDate();
         try {
-          const shipment = withRoute(
-            createShipment(input, get().shipments, now, role),
-            now,
-            input.offerId,
-          );
+          const created = createShipment(input, get().shipments, now, role);
+          const shipment = released
+            ? withReleased(created, released, now)
+            : withRoute(created, now, input.offerId);
           let audit = appendAudit(get().audit, {
             at: now.toISOString(),
             actorRole: role,
@@ -485,6 +611,28 @@ export const useApp = create<AppState>()(
         }
       };
 
+      /**
+       * Buchungsweg und Wirtschaftlichkeit einer direkten Buchung: Kunden buchen ohne
+       * Rückfrage nur auf Relationen mit Preisvereinbarung, und niemand bucht einen Preis,
+       * der den Ziel-Deckungsbeitrag nicht erreicht.
+       */
+      const gate = (role: Role, input: BookingInput): BookingError | undefined => {
+        const { agreements, targetMarginPct } = get();
+        if (!directBooking(role, agreements, input)) return "price_on_request";
+        const now = simDate();
+        const draft = draftShipment(input.studyId, input.originOrgId, input.readyAt, now);
+        const offer = input.offerId
+          ? findOffer(draft, now.getTime(), input.offerId)
+          : offersFor(draft, now.getTime()).find((item) => item.badges.includes("recommended"));
+        // Ohne Angebot entscheidet die Buchung selbst (Angebot nicht mehr verfügbar)
+        if (!offer) return undefined;
+        const result = economics(offer.quote.total, offer.quote.cost ?? 0, targetMarginPct);
+        return result.meetsTarget ? undefined : "below_target";
+      };
+      const t = (key: TKey, vars?: TVars) => translate(get().lang, key, vars);
+      const updateRequest = (id: string, change: Partial<TransportRequest>) =>
+        get().requests.map((item) => (item.id === id ? { ...item, ...change } : item));
+
       return {
         session: DEFAULT_SESSION,
         lang: "de",
@@ -492,6 +640,8 @@ export const useApp = create<AppState>()(
         audit: [],
         simNow: null,
         targetMarginPct: TARIFF.targetMarginPct,
+        requests: [],
+        agreements: [],
 
         setRole: (role) => {
           const previous = get().session;
@@ -562,7 +712,261 @@ export const useApp = create<AppState>()(
           if (!mayBookFor(session, input.studyId, input.originOrgId)) {
             return { ok: false, errors: ["forbidden"] };
           }
+          const blocked = gate(session.role, input);
+          if (blocked) return { ok: false, errors: [blocked] };
           return store({ ...input, source: "manual" }, session.role, actorLabel(session), reason);
+        },
+
+        requestTransport: (input, reason) => {
+          const { session, requests } = get();
+          // Die Leitstelle bucht selbst; Anfragen stellen die Kunden
+          if (session.role === "control" || !can(session.role, "shipment.book")) {
+            return { ok: false, errors: ["forbidden"] };
+          }
+          if (!mayBookFor(session, input.studyId, input.originOrgId)) {
+            return { ok: false, errors: ["forbidden"] };
+          }
+          const now = simDate();
+          const errors = validateRequest(input, now);
+          if (errors.length > 0) return { ok: false, errors };
+          const request = createRequest(input, requests, now, {
+            role: session.role,
+            actor: actorLabel(session),
+          });
+          commit({
+            requests: [...requests, request],
+            audit: log({
+              at: request.createdAt,
+              actorRole: session.role,
+              actor: actorLabel(session),
+              action: "request.create",
+              entityType: "request",
+              entityId: request.id,
+              reason,
+              details: requestDetails(request),
+            }),
+          });
+          return { ok: true, request };
+        },
+
+        releaseRequest: (requestId, offerId, price, note, grant) => {
+          const { session, requests, agreements, targetMarginPct } = get();
+          if (!can(session.role, "request.release")) return { ok: false, error: "forbidden" };
+          const request = requests.find((item) => item.id === requestId);
+          if (!request || request.status !== "open") return { ok: false, error: "not_open" };
+          if (note.trim().length < MIN_NOTE) return { ok: false, error: "note_required" };
+          const now = simDate();
+          const draft = draftShipment(request.studyId, request.originOrgId, request.readyAt, now);
+          const offer = findOffer(draft, now.getTime(), offerId);
+          if (!offer?.plan.eta) return { ok: false, error: "offer_unavailable" };
+          // Oberste Regel: kein Angebot unter dem Ziel-Deckungsbeitrag
+          const floor = minReleasePrice(offer.quote, targetMarginPct);
+          if (!Number.isFinite(price) || price < floor - 0.005) {
+            return { ok: false, error: "below_target" };
+          }
+          const quote = releasedQuote(offer.quote, price);
+          const released: ReleasedOffer = {
+            offerId: offer.id,
+            itinerary: offer.itinerary,
+            pickupAt: offer.pickupAt,
+            eta: offer.plan.eta,
+            quote,
+            releasedAt: now.toISOString(),
+            releasedBy: actorLabel(session),
+            validUntil: validUntil(now.getTime(), offer.pickupAt),
+            note: note.trim(),
+          };
+          const addAgreement = grant && !hasAgreement(agreements, request);
+          let audit = log({
+            at: released.releasedAt,
+            actorRole: session.role,
+            actor: actorLabel(session),
+            action: "request.release",
+            entityType: "request",
+            entityId: request.id,
+            reason: released.note,
+            details: {
+              offer: offer.id,
+              route: routeSummary(draft, offer.itinerary, REICING),
+              flights: flightNumbers(offer.itinerary),
+              pickupAt: offer.pickupAt,
+              eta: offer.plan.eta,
+              // Einstandskosten stehen nicht im Audit Trail; belegt ist die geprüfte Vorgabe
+              tariffPriceNet: offer.quote.total,
+              priceNet: quote.total,
+              targetMarginPct,
+              validUntil: released.validUntil,
+              agreement: addAgreement,
+            },
+          });
+          if (addAgreement) {
+            audit = appendAudit(audit, {
+              at: released.releasedAt,
+              actorRole: session.role,
+              actor: actorLabel(session),
+              action: "agreement.grant",
+              entityType: "system",
+              entityId: relationKey(request),
+              reason: t("audit.reason.agreementFromRequest", { id: request.id }),
+              details: {
+                protocol: getStudy(request.studyId).protocol,
+                origin: request.originOrgId,
+              },
+            });
+          }
+          commit({
+            requests: updateRequest(request.id, { status: "offered", offer: released }),
+            agreements: addAgreement
+              ? [
+                  ...agreements,
+                  {
+                    studyId: request.studyId,
+                    originOrgId: request.originOrgId,
+                    since: released.releasedAt,
+                    by: actorLabel(session),
+                  },
+                ]
+              : agreements,
+            audit,
+          });
+          return { ok: true };
+        },
+
+        rejectRequest: (requestId, reason) => {
+          const { session, requests } = get();
+          const request = requests.find((item) => item.id === requestId);
+          if (!request || request.status !== "open" || reason.trim().length < MIN_NOTE) {
+            return false;
+          }
+          if (!can(session.role, "request.release")) return false;
+          const now = simDate().toISOString();
+          commit({
+            requests: updateRequest(request.id, {
+              status: "rejected",
+              closedAt: now,
+              closedNote: reason.trim(),
+            }),
+            audit: log({
+              at: now,
+              actorRole: session.role,
+              actor: actorLabel(session),
+              action: "request.reject",
+              entityType: "request",
+              entityId: request.id,
+              reason: reason.trim(),
+              details: requestDetails(request),
+            }),
+          });
+          return true;
+        },
+
+        acceptRequest: (requestId) => {
+          const { session, requests } = get();
+          const request = requests.find((item) => item.id === requestId);
+          if (!request?.offer || request.status !== "offered") {
+            return { ok: false, errors: ["offer_unavailable"] };
+          }
+          if (!can(session.role, "shipment.book")) return { ok: false, errors: ["forbidden"] };
+          if (!mayBookFor(session, request.studyId, request.originOrgId)) {
+            return { ok: false, errors: ["forbidden"] };
+          }
+          const expire = (): BookResult => {
+            const now = simDate().toISOString();
+            commit({
+              requests: updateRequest(request.id, { status: "expired", closedAt: now }),
+              audit: log({
+                at: now,
+                actorRole: "system",
+                actor: SYSTEM,
+                action: "request.expire",
+                entityType: "request",
+                entityId: request.id,
+                reason: t("audit.reason.requestExpired"),
+                details: { offer: request.offer?.offerId ?? null },
+              }),
+            });
+            return { ok: false, errors: ["offer_unavailable"] };
+          };
+          if (isExpired(request, simMs())) return expire();
+          const outcome = store(
+            requestInput(request),
+            session.role,
+            actorLabel(session),
+            t("audit.reason.requestAccepted", { id: request.id }),
+            request.offer,
+          );
+          if (outcome.ok) {
+            set({
+              requests: updateRequest(request.id, {
+                status: "booked",
+                shipmentId: outcome.shipment.id,
+                closedAt: outcome.shipment.createdAt,
+              }),
+            });
+            return outcome;
+          }
+          // Die Kette des Angebots ist nicht mehr erreichbar
+          return outcome.errors.includes("offer_unavailable") ? expire() : outcome;
+        },
+
+        declineRequest: (requestId, reason) => {
+          const { session, requests } = get();
+          const request = requests.find((item) => item.id === requestId);
+          if (!request || request.status !== "offered" || reason.trim().length < MIN_NOTE) {
+            return false;
+          }
+          if (session.role === "control" || !can(session.role, "shipment.book")) return false;
+          if (!mayBookFor(session, request.studyId, request.originOrgId)) return false;
+          const now = simDate().toISOString();
+          commit({
+            requests: updateRequest(request.id, {
+              status: "declined",
+              closedAt: now,
+              closedNote: reason.trim(),
+            }),
+            audit: log({
+              at: now,
+              actorRole: session.role,
+              actor: actorLabel(session),
+              action: "request.decline",
+              entityType: "request",
+              entityId: request.id,
+              reason: reason.trim(),
+              details: {
+                offer: request.offer?.offerId ?? null,
+                priceNet: request.offer?.quote.total ?? null,
+              },
+            }),
+          });
+          return true;
+        },
+
+        setAgreement: (studyId, originOrgId, active, reason) => {
+          const { session, agreements } = get();
+          if (!can(session.role, "agreement.manage") || reason.trim().length < MIN_NOTE) {
+            return false;
+          }
+          const study = STUDIES.find((item) => item.id === studyId);
+          if (!study?.originOrgIds.includes(originOrgId)) return false;
+          const relation = { studyId, originOrgId };
+          if (hasAgreement(agreements, relation) === active) return false;
+          const now = simDate().toISOString();
+          commit({
+            agreements: active
+              ? [...agreements, { ...relation, since: now, by: actorLabel(session) }]
+              : agreements.filter((item) => relationKey(item) !== relationKey(relation)),
+            audit: log({
+              at: now,
+              actorRole: session.role,
+              actor: actorLabel(session),
+              action: active ? "agreement.grant" : "agreement.revoke",
+              entityType: "system",
+              entityId: relationKey(relation),
+              reason: reason.trim(),
+              details: { protocol: study.protocol, origin: originOrgId },
+            }),
+          });
+          return true;
         },
 
         bookRemote: (order) => {
@@ -582,6 +986,15 @@ export const useApp = create<AppState>()(
           if (!study.originOrgIds.includes(order.originOrgId)) {
             return { ok: false, errors: ["origin_not_in_study"] };
           }
+          const blocked = gate(session.role, {
+            studyId: study.id,
+            originOrgId: order.originOrgId,
+            readyAt: order.readyAt,
+            kitNumbers: order.kitNumbers,
+            source: "manual",
+            offerId: order.offerId,
+          });
+          if (blocked) return { ok: false, errors: [blocked] };
           // Gebucht wird nur zum Preis, den die App angezeigt hat
           const now = simDate();
           const offer = findOffer(
@@ -624,6 +1037,15 @@ export const useApp = create<AppState>()(
           if (!mayBookFor(session, order.studyId, order.originOrgId)) {
             return { ok: false, errors: ["forbidden"] };
           }
+          const blocked = gate(session.role, {
+            studyId: order.studyId,
+            originOrgId: order.originOrgId,
+            readyAt: order.readyAt,
+            kitNumbers: order.kitNumbers,
+            source: order.source,
+            offerId: order.offerId,
+          });
+          if (blocked) return { ok: false, errors: [blocked] };
           return store(
             {
               studyId: order.studyId,
@@ -815,11 +1237,34 @@ export const useApp = create<AppState>()(
         },
 
         advanceTo: (now) => {
-          const { shipments, audit, lang, session } = get();
+          const { shipments, lang, session, requests } = get();
+          let { audit } = get();
+          // Freigegebene Angebote verfallen mit Ablauf ihrer Gültigkeit
+          const lapsed = requests.filter((item) => isExpired(item, now));
+          for (const request of lapsed) {
+            audit = appendAudit(audit, {
+              at: request.offer?.validUntil ?? new Date(now).toISOString(),
+              actorRole: "system",
+              actor: SYSTEM,
+              action: "request.expire",
+              entityType: "request",
+              entityId: request.id,
+              reason: translate(lang, "audit.reason.requestExpired"),
+              details: { offer: request.offer?.offerId ?? null },
+            });
+          }
           const result = advance(shipments, now);
-          if (!result.changed && result.events.length === 0) return [];
+          if (!result.changed && result.events.length === 0 && lapsed.length === 0) return [];
           set({
             shipments: result.shipments,
+            requests:
+              lapsed.length === 0
+                ? requests
+                : requests.map((item) =>
+                    isExpired(item, now)
+                      ? { ...item, status: "expired" as const, closedAt: item.offer?.validUntil }
+                      : item,
+                  ),
             audit: eventEntries(audit, result.events, lang),
             simNow: new Date(now).toISOString(),
           });
@@ -985,10 +1430,10 @@ export const useApp = create<AppState>()(
     },
     {
       name: "coldchain:state:v1",
-      // Stand 2: Simulationsuhr, Stand 3: Preise. Ältere Demobestände werden verworfen und neu
-      // angelegt.
-      version: 3,
-      migrate: (persisted, version) => (version < 3 ? {} : persisted) as PersistedState,
+      // Stand 2: Simulationsuhr, Stand 3: Preise, Stand 4: Anfragen und Preisvereinbarungen.
+      // Ältere Demobestände werden verworfen und neu angelegt.
+      version: 4,
+      migrate: (persisted, version) => (version < 4 ? {} : persisted) as PersistedState,
       storage: createJSONStorage(() => localStorage),
       skipHydration: true,
       partialize: (state): PersistedState => ({
@@ -998,6 +1443,8 @@ export const useApp = create<AppState>()(
         audit: state.audit,
         simNow: state.simNow,
         targetMarginPct: state.targetMarginPct,
+        requests: state.requests,
+        agreements: state.agreements,
       }),
     },
   ),

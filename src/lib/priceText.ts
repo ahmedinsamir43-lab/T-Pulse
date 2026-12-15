@@ -24,6 +24,7 @@ const LINE_KEY: Record<PriceCode, TKey> = {
   import: "price.line.import",
   last_mile: "price.line.last_mile",
   rebooking: "price.line.rebooking",
+  adjustment: "price.line.adjustment",
 };
 
 export const GROUP_KEY: Record<PriceGroup, TKey> = {

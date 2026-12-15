@@ -22,6 +22,8 @@ export type Permission =
   | "disposition.quarantine"
   | "price.view"
   | "cost.view"
+  | "request.release"
+  | "agreement.manage"
   | "patient.view"
   | "network.view_all"
   | "audit.view_all"
@@ -45,6 +47,9 @@ const MATRIX: Record<Role, readonly Permission[]> = {
     "shipment.cancel",
     "price.view",
     "cost.view",
+    // Die Leitstelle kalkuliert Anfragen, gibt Angebote frei und pflegt Preisvereinbarungen
+    "request.release",
+    "agreement.manage",
     "disruption.report",
     "route.reroute",
     "alert.ack",

@@ -3,13 +3,16 @@
 import { Coins, Lock, Repeat, Target, TrendingUp, Wallet } from "lucide-react";
 import { useMemo } from "react";
 
+import { AgreementTable } from "@/components/costing/AgreementTable";
 import { Calculator } from "@/components/costing/Calculator";
 import { CostStructure } from "@/components/costing/CostStructure";
 import { EconomicsTable } from "@/components/costing/EconomicsTable";
+import { RequestInbox } from "@/components/costing/RequestInbox";
 import { TargetControl } from "@/components/costing/TargetControl";
 import { TariffTable } from "@/components/costing/TariffTable";
 import { Card } from "@/components/ui/Card";
 import { Kpi } from "@/components/ui/Kpi";
+import { Pill } from "@/components/ui/Pill";
 import { TARIFF } from "@/data/tariff";
 import { portfolioEconomics } from "@/engine/costing";
 import { can } from "@/engine/rbac";
@@ -19,7 +22,8 @@ import { useApp } from "@/store";
 import { useVisibleShipments } from "@/store/selectors";
 
 /**
- * Kalkulation der Leitstelle: Wirtschaftlichkeit aller Transporte, Kostenstruktur,
+ * Kalkulation der Leitstelle: Anfragen der Kunden kalkulieren und freigeben,
+ * Wirtschaftlichkeit aller Transporte, Preisvereinbarungen, Kostenstruktur,
  * Transportkalkulator und die Tarifgrundlagen, aus denen jede Position entsteht.
  */
 export default function CostingPage() {
@@ -27,6 +31,9 @@ export default function CostingPage() {
   const role = useApp((state) => state.session.role);
   const targetPct = useApp((state) => state.targetMarginPct);
   const shipments = useVisibleShipments();
+  const openRequests = useApp(
+    (state) => state.requests.filter((item) => item.status === "open").length,
+  );
   const portfolio = useMemo(() => portfolioEconomics(shipments, targetPct), [shipments, targetPct]);
   const share = (value: number) => formatNumber(value, lang, 1);
 
@@ -105,6 +112,18 @@ export default function CostingPage() {
       </div>
 
       <Card
+        title={t("request.inbox")}
+        subtitle={t("request.inboxHint", { pct: targetPct })}
+        actions={
+          openRequests > 0 && (
+            <Pill tone="accent">{t("request.openCount", { count: openRequests })}</Pill>
+          )
+        }
+      >
+        <RequestInbox targetPct={targetPct} />
+      </Card>
+
+      <Card
         title={t("costing.shipments.title")}
         subtitle={
           portfolio.cancelled > 0
@@ -114,6 +133,10 @@ export default function CostingPage() {
         padded={false}
       >
         <EconomicsTable portfolio={portfolio} shipments={shipments} targetPct={targetPct} />
+      </Card>
+
+      <Card title={t("agreement.title")} subtitle={t("agreement.subtitle")} padded={false}>
+        <AgreementTable shipments={shipments} />
       </Card>
 
       {count > 0 && (
