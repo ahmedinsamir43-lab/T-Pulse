@@ -12,6 +12,11 @@ export interface Rate {
 export const TARIFF = {
   id: "DEMO-2026-1",
   currency: "EUR" as const,
+  /**
+   * Ziel-Deckungsbeitrag der Leitstelle in Prozent des Auftragswerts (Vorgabe; in der
+   * Kalkulation änderbar). Sendungen darunter gelten als nicht wirtschaftlich.
+   */
+  targetMarginPct: 30,
   /** Verpackung einschließlich Konditionierung, Kühlmittel und Rückführung */
   packaging: {
     "pkg-2-8-48": { price: 185, cost: 118 },

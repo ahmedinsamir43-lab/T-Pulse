@@ -1,9 +1,10 @@
 "use client";
 
-import { ClipboardPlus, Database, LayoutDashboard, ShieldCheck } from "lucide-react";
+import { Calculator, ClipboardPlus, Database, LayoutDashboard, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { can, type Permission } from "@/engine/rbac";
 import type { TKey } from "@/i18n";
 import { useT } from "@/i18n/useT";
 import { SimBar } from "@/components/sim/SimBar";
@@ -13,9 +14,11 @@ import { Logo } from "./Logo";
 import { RoleSwitcher } from "./RoleSwitcher";
 import { ThemeToggle } from "./ThemeToggle";
 
-const NAV: { href: string; label: TKey; icon: typeof Database }[] = [
+const NAV: { href: string; label: TKey; icon: typeof Database; permission?: Permission }[] = [
   { href: "/", label: "nav.controlTower", icon: LayoutDashboard },
   { href: "/buchung", label: "nav.booking", icon: ClipboardPlus },
+  // Einstandskosten und Deckungsbeiträge sieht nur die Leitstelle
+  { href: "/kalkulation", label: "nav.costing", icon: Calculator, permission: "cost.view" },
   { href: "/stammdaten", label: "nav.masterData", icon: Database },
   { href: "/audit", label: "nav.audit", icon: ShieldCheck },
 ];
@@ -23,6 +26,7 @@ const NAV: { href: string; label: TKey; icon: typeof Database }[] = [
 export function Header() {
   const { t, lang } = useT();
   const setLang = useApp((state) => state.setLang);
+  const role = useApp((state) => state.session.role);
   const pathname = usePathname();
   const isActive = (href: string) =>
     href === "/"
@@ -74,22 +78,26 @@ export function Header() {
         aria-label={t("shell.navigation")}
         className="mx-auto flex max-w-[1440px] gap-1 overflow-x-auto px-4 sm:px-6"
       >
-        {NAV.map(({ href, label, icon: Icon }) => {
-          const active = isActive(href);
-          return (
-            <Link
-              key={href}
-              href={href}
-              aria-current={active ? "page" : undefined}
-              className={`flex items-center gap-2 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium transition ${
-                active ? "border-accent text-fg" : "border-transparent text-fg-muted hover:text-fg"
-              }`}
-            >
-              <Icon className="h-4 w-4" aria-hidden />
-              {t(label)}
-            </Link>
-          );
-        })}
+        {NAV.filter((item) => !item.permission || can(role, item.permission)).map(
+          ({ href, label, icon: Icon }) => {
+            const active = isActive(href);
+            return (
+              <Link
+                key={href}
+                href={href}
+                aria-current={active ? "page" : undefined}
+                className={`flex items-center gap-2 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium transition ${
+                  active
+                    ? "border-accent text-fg"
+                    : "border-transparent text-fg-muted hover:text-fg"
+                }`}
+              >
+                <Icon className="h-4 w-4" aria-hidden />
+                {t(label)}
+              </Link>
+            );
+          },
+        )}
       </nav>
       <SimBar />
     </header>

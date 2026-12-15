@@ -3,23 +3,27 @@
 import { PriceBreakdown } from "@/components/price/PriceBreakdown";
 import { Card } from "@/components/ui/Card";
 import { Pill } from "@/components/ui/Pill";
+import { economics } from "@/engine/costing";
 import { currentTotal } from "@/engine/pricing";
 import type { BookedPrice } from "@/engine/types";
 import { useT } from "@/i18n/useT";
 import { formatDateTime, formatMoney, formatMoneyDelta, formatNumber } from "@/lib/format";
 import { BADGE_KEY } from "@/lib/priceText";
+import { useApp } from "@/store";
 
 /**
  * Kosten einer Sendung: gebuchte Kalkulation, Mehr- und Minderkosten je Umplanung und der
  * aktuelle Auftragswert. Trägt der Preis Einstandskosten (nur Leitstelle), erscheinen
- * zusätzlich Kosten und Deckungsbeitrag.
+ * zusätzlich Kosten, Deckungsbeitrag und der Vergleich mit dem Ziel-Deckungsbeitrag.
  */
 export function CostCard({ price, cancelled }: { price: BookedPrice; cancelled: boolean }) {
   const { t, lang } = useT();
   const changes = price.changes ?? [];
   const { total, cost } = currentTotal(price);
   const withCost = price.cost !== undefined;
-  const margin = total - cost;
+  const targetPct = useApp((state) => state.targetMarginPct);
+  const result = economics(total, cost, targetPct);
+  const margin = result.margin;
 
   return (
     <Card
@@ -90,8 +94,21 @@ export function CostCard({ price, cancelled }: { price: BookedPrice; cancelled: 
             <div className="flex items-baseline justify-between gap-3 text-fg-muted">
               <dt>{t("price.margin")}</dt>
               <dd className="font-mono text-[13px]">
-                {formatMoney(margin, lang)} ·{" "}
-                {formatNumber(total > 0 ? (margin / total) * 100 : 0, lang, 1)} %
+                {formatMoney(margin, lang)} · {formatNumber(result.marginPct, lang, 1)} %
+              </dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-3 text-fg-muted">
+              <dt>{t("costing.targetPrice", { pct: targetPct })}</dt>
+              <dd className="font-mono text-[13px]">{formatMoney(result.targetPrice, lang)}</dd>
+            </div>
+            <div className="mt-1 flex items-center justify-between gap-3 border-t border-line pt-2">
+              <dt className="text-fg-muted">{t("costing.check")}</dt>
+              <dd>
+                <Pill tone={result.meetsTarget ? "good" : "warn"}>
+                  {t(result.meetsTarget ? "costing.above" : "costing.below", {
+                    amount: formatMoney(Math.abs(result.gap), lang),
+                  })}
+                </Pill>
               </dd>
             </div>
           </>

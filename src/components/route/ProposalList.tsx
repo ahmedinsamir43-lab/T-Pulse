@@ -8,17 +8,26 @@ import { Field } from "@/components/ui/Field";
 import { Pill } from "@/components/ui/Pill";
 import { getService, hubNode } from "@/data/flights";
 import { orgNode } from "@/data/network";
+import { economics } from "@/engine/costing";
 import { proposalCharge } from "@/engine/offers";
+import { currentTotal } from "@/engine/pricing";
 import { routeSummary } from "@/engine/routing";
 import type { Proposal, Shipment } from "@/engine/types";
 import { useT } from "@/i18n/useT";
-import { formatDuration, formatLocal, formatMoneyDelta } from "@/lib/format";
+import {
+  formatDuration,
+  formatLocal,
+  formatMoney,
+  formatMoneyDelta,
+  formatNumber,
+} from "@/lib/format";
 import { RISK_KEY, RISK_TONE, TAG_KEY } from "@/lib/labels";
 import { useApp } from "@/store";
 
 /**
  * Handlungsoptionen der Engine. Die Leitstelle übernimmt eine Option mit Begründung;
- * erst dann ändert sich der Planstand.
+ * erst dann ändert sich der Planstand. Trägt der Preis Einstandskosten (Leitstelle), steht
+ * je Option auch, was sie im Einstand kostet und welcher Deckungsbeitrag danach bleibt.
  */
 export function ProposalList({
   shipment,
@@ -31,6 +40,8 @@ export function ProposalList({
 }) {
   const { t, lang } = useT();
   const accept = useApp((state) => state.acceptProposal);
+  const targetPct = useApp((state) => state.targetMarginPct);
+  const booked = shipment.price?.cost === undefined ? undefined : currentTotal(shipment.price);
   const [selected, setSelected] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const origin = orgNode(shipment.originOrgId);
@@ -65,6 +76,10 @@ export function ProposalList({
             (flight) => !current.has(flight.serviceId + flight.dep),
           );
           const charge = proposalCharge(shipment, proposal, proposal.pickupAt);
+          const after =
+            booked && charge
+              ? economics(booked.total + charge.total, booked.cost + (charge.cost ?? 0), targetPct)
+              : undefined;
           return (
             <li
               key={proposal.id}
@@ -136,7 +151,9 @@ export function ProposalList({
                 </div>
                 {charge && (
                   <div className={row}>
-                    <dt className="text-fg-subtle">{t("proposal.cost")}</dt>
+                    <dt className="text-fg-subtle">
+                      {t(after ? "proposal.customerPrice" : "proposal.cost")}
+                    </dt>
                     <dd
                       className={`text-right font-mono text-[13px] font-semibold ${
                         charge.total > 0 ? "text-warn-text" : "text-good-text"
@@ -147,6 +164,27 @@ export function ProposalList({
                         : formatMoneyDelta(charge.total, lang)}
                     </dd>
                   </div>
+                )}
+                {charge && after && (
+                  <>
+                    <div className={row}>
+                      <dt className="text-fg-subtle">{t("proposal.ownCost")}</dt>
+                      <dd className="text-right font-mono text-[13px] text-fg">
+                        {formatMoneyDelta(charge.cost ?? 0, lang)}
+                      </dd>
+                    </div>
+                    <div className={row}>
+                      <dt className="text-fg-subtle">{t("proposal.marginAfter")}</dt>
+                      <dd
+                        className={`text-right font-mono text-[13px] ${
+                          after.meetsTarget ? "text-fg" : "font-semibold text-warn-text"
+                        }`}
+                      >
+                        {formatMoney(after.margin, lang)} · {formatNumber(after.marginPct, lang, 1)}{" "}
+                        %
+                      </dd>
+                    </div>
+                  </>
                 )}
               </dl>
               <div className="mt-3 flex items-center justify-between gap-2">

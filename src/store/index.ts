@@ -29,6 +29,8 @@ import {
   PRESETS,
   type DisruptionPreset,
 } from "@/engine/disruptions";
+import { TARIFF } from "@/data/tariff";
+import { clampTarget } from "@/engine/costing";
 import { findOffer, offersFor, proposalCharge } from "@/engine/offers";
 import { currentTotal } from "@/engine/pricing";
 import { actorLabel, can, projectShipment } from "@/engine/rbac";
@@ -65,6 +67,8 @@ interface PersistedState {
   audit: AuditEntry[];
   /** Prüfpunkt der Simulationsuhr */
   simNow: string | null;
+  /** Ziel-Deckungsbeitrag der Kalkulation in Prozent des Auftragswerts */
+  targetMarginPct: number;
 }
 
 export interface RaisedAlert {
@@ -76,6 +80,8 @@ interface Actions {
   setRole: (role: Role) => void;
   setIdentity: (orgId: string) => void;
   setLang: (lang: Lang) => void;
+  /** Ändert den Ziel-Deckungsbeitrag der Kalkulation (nur Leitstelle). */
+  setTargetMargin: (pct: number) => boolean;
   book: (input: BookingInput, reason: string) => BookResult;
   bookFromApi: (ack: BookingAck) => BookResult;
   /** Bucht einen Auftrag aus der Handy-App im Namen des dort gewählten Kunden. */
@@ -485,6 +491,7 @@ export const useApp = create<AppState>()(
         shipments: [],
         audit: [],
         simNow: null,
+        targetMarginPct: TARIFF.targetMarginPct,
 
         setRole: (role) => {
           const previous = get().session;
@@ -528,6 +535,26 @@ export const useApp = create<AppState>()(
         },
 
         setLang: (lang) => set({ lang }),
+
+        setTargetMargin: (pct) => {
+          const { session, targetMarginPct: previous, lang } = get();
+          if (!can(session.role, "cost.view")) return false;
+          const next = clampTarget(pct);
+          if (next === previous) return false;
+          commit({
+            targetMarginPct: next,
+            audit: log({
+              actorRole: session.role,
+              actor: actorLabel(session),
+              action: "costing.target",
+              entityType: "system",
+              entityId: `tariff:${TARIFF.id}`,
+              reason: translate(lang, "audit.reason.targetMargin"),
+              details: { fromPct: previous, toPct: next },
+            }),
+          });
+          return true;
+        },
 
         book: (input, reason) => {
           const { session } = get();
@@ -943,7 +970,11 @@ export const useApp = create<AppState>()(
         },
 
         resetDemo: () => {
-          set({ session: DEFAULT_SESSION, ...seed(get().lang, new Date()) });
+          set({
+            session: DEFAULT_SESSION,
+            targetMarginPct: TARIFF.targetMarginPct,
+            ...seed(get().lang, new Date()),
+          });
           useSim.setState({
             now: new Date(get().simNow!).getTime(),
             running: false,
@@ -966,6 +997,7 @@ export const useApp = create<AppState>()(
         shipments: state.shipments,
         audit: state.audit,
         simNow: state.simNow,
+        targetMarginPct: state.targetMarginPct,
       }),
     },
   ),

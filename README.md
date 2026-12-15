@@ -18,6 +18,8 @@ manipulationserkennbarer Audit Trail.
   der Verpackung, Live-Telemetrie des Datenloggers und Vorwarnungen, bevor ein Grenzwert reißt.
 - **Auf Störungen reagieren** – Stau, Flugausfall oder Zollbeschau bewertet die Engine sofort und
   schlägt Handlungsoptionen mit Kosten vor; entschieden wird von der Leitstelle, mit Begründung.
+- **Transparent kalkulieren** – Die Leitstelle sieht zu jedem Transport Einstand, Preis und
+  Deckungsbeitrag, den Rechenweg jeder Position und den Vergleich mit ihrem Ziel-Deckungsbeitrag.
 - **GDP-Nachweis** – Audit Trail mit Hashkette, Temperatur- und Zustellbericht als PDF, Freigabe
   oder Quarantäne durch die Qualitätssicherung des Sponsors.
 - **Drei Rollen, drei Sichten** – Studienzentrum, Sponsor und Leitstelle sehen nur, was ihnen
@@ -38,15 +40,20 @@ die Vorführung mit sieben Sendungen in unterschiedlichen Phasen.
 4. **Störfall** – Sendung `CC-2026-00007` (Berlin → Boston) öffnen, unter „Störungen“ die
    „Zollbeschau am Zielflughafen (+24 h)“ melden. Die Prognose verschiebt sich um einen Tag, die
    Engine empfiehlt Re-Icing am Zielflughafen (+140 €): „Option übernehmen“, Begründung eingeben,
-   „Umplanung bestätigen“.
-5. **Live-Simulation** – in der Simulationsleiste „Start“ und „10×“. Die Uhr hält bei jeder neuen
+   „Umplanung bestätigen“. Jede Option nennt den Preis für den Kunden, den eigenen Einstand und
+   den Deckungsbeitrag danach.
+5. **Kalkulation** – „Kalkulation“ öffnen: Auftragswert, Einstand und Deckungsbeitrag aller
+   Sendungen, die Umplanung aus Schritt 4 als Mehrbetrag. Den Ziel-Deckungsbeitrag von 30 auf 33 %
+   setzen und „Übernehmen“: Drei Sendungen liegen nun unter dem Ziel, jeweils mit Zielpreis. Im
+   Transportkalkulator eine Kette aufklappen; unter jeder Position steht ihr Rechenweg.
+6. **Live-Simulation** – in der Simulationsleiste „Start“ und „10×“. Die Uhr hält bei jeder neuen
    Warnung an; die Leitstelle quittiert mit Bewertung („Quittieren“).
-6. **GDP-Bericht** – Sendung `CC-2026-00003` (zugestellt) öffnen, „GDP-Bericht öffnen“, „Drucken /
+7. **GDP-Bericht** – Sendung `CC-2026-00003` (zugestellt) öffnen, „GDP-Bericht öffnen“, „Drucken /
    als PDF speichern“. Als Sponsor (Organisation „Aurora Pacific Therapeutics“) freigeben oder
    sperren.
-7. **Audit Trail** – jede Handlung mit Zeit, Rolle und Begründung; „Kette prüfen“ belegt, dass
+8. **Audit Trail** – jede Handlung mit Zeit, Rolle und Begründung; „Kette prüfen“ belegt, dass
    nichts nachträglich geändert wurde; Export als CSV oder JSON.
-8. **Handy-App** – auf dem Handy `…/mobil` öffnen, `CC-2026-00005` eingeben und die Tour live
+9. **Handy-App** – auf dem Handy `…/mobil` öffnen, `CC-2026-00005` eingeben und die Tour live
    verfolgen; unter „Buchen“ eine Tour mit Preis buchen, die sofort in der Leitstelle erscheint.
 
 ## Start
@@ -220,8 +227,21 @@ gehören Anmeldung, eine Datenbank und ein nicht erratbarer Tracking-Code dazu (
 - **Kosten an der Sendung** – Die Karte „Kosten“ zeigt die gebuchte Kalkulation, die Mehr- oder
   Minderkosten jeder Umplanung und den aktuellen Auftragswert. Handlungsoptionen der Engine nennen
   ihre Kosten, bevor die Leitstelle entscheidet (z. B. Re-Icing +140 €, Umbuchung je Flug 80 €).
-- **Wer was sieht** – Studienzentrum und Sponsor sehen Preise und buchen für eigene Abgänge bzw.
-  eigene Studien. Einstandskosten und Deckungsbeitrag sieht nur die Leitstelle.
+- **Rechenweg je Position** – Unter jeder berechneten Position steht, wie der Betrag entsteht, z. B.
+  „68,00 € + 22,8 km × 1,55 €“ oder „Mindestfracht 330,00 €; 14 kg × 6,90 € läge darunter“.
+- **Kalkulation der Leitstelle** – Die Seite „Kalkulation“ zeigt Auftragswert, Einstandskosten und
+  Deckungsbeitrag aller Sendungen, die Mehr- oder Minderbeträge aus Umplanungen, die Kostenstruktur
+  nach Leistungsart und je Sendung den Vergleich mit dem Ziel-Deckungsbeitrag. Der Zielpreis ist der
+  Preis, bei dem das Ziel genau erreicht ist; die Preisuntergrenze ist der Einstand. Das Ziel
+  (Vorgabe 30 %) ändert die Leitstelle selbst; jede Änderung steht im Audit Trail.
+- **Transportkalkulator** – Für jede Relation und Abholzeit alle angebotenen Transportketten mit
+  Einstand, Preis, Deckungsbeitrag und Zielpreis, ohne zu buchen. Gekennzeichnet sind die Kette mit
+  dem niedrigsten Einstand und die mit dem höchsten Deckungsbeitrag.
+- **Tarifgrundlagen** – Alle Sätze des Tarifs mit dem angenommenen Einstand, sodass sich jede
+  Kalkulation nachrechnen lässt.
+- **Wer was sieht** – Studienzentrum und Sponsor sehen Preise mit Rechenweg und buchen für eigene
+  Abgänge bzw. eigene Studien. Einstandskosten, Deckungsbeitrag und die Seite „Kalkulation“ sieht
+  nur die Leitstelle.
 - **Schnittstelle** – `POST /api/v1/quotes` liefert dieselben Angebote für Kundensysteme; die
   Angebotsnummer kann als `offerId` im Buchungsauftrag mitgegeben werden.
 

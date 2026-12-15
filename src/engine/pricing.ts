@@ -8,32 +8,76 @@ import { getNode, orgNode } from "@/data/network";
 import { type Rate, TARIFF } from "@/data/tariff";
 
 import { localTime } from "./time";
-import type { Iso, Itinerary, PriceChange, PriceLine, Quote, RoutePlan, Shipment } from "./types";
+import type {
+  Iso,
+  Itinerary,
+  PriceBasis,
+  PriceChange,
+  PriceLine,
+  Quote,
+  RoutePlan,
+  Shipment,
+} from "./types";
 
 const HOUR = 3600_000;
 const cents = (value: number) => Math.round(value * 100) / 100;
 
 type Priced = Pick<Shipment, "packagingId" | "loggerTypeId" | "originOrgId">;
 
+/** Satz mit Rechenweg; ohne Angabe gilt die Position als Pauschale. */
+type Calculated = Rate & { basis?: PriceBasis };
+
+const FLAT: PriceBasis = { kind: "flat" };
+
 function line(
   key: string,
   code: PriceLine["code"],
   group: PriceLine["group"],
-  rate: Rate,
+  rate: Calculated,
   extra: Partial<PriceLine> = {},
 ): PriceLine {
-  return { key, code, group, ...extra, amount: cents(rate.price), cost: cents(rate.cost) };
+  return {
+    key,
+    code,
+    group,
+    ...extra,
+    amount: cents(rate.price),
+    cost: cents(rate.cost),
+    basis: rate.basis ?? FLAT,
+  };
 }
 
-function roadRate(km: number): Rate {
-  const price = Math.max(TARIFF.road.min, TARIFF.road.base + km * TARIFF.road.perKm);
-  return { price, cost: price * TARIFF.road.costShare };
+function roadRate(km: number): Calculated {
+  const { base, perKm, min, costShare } = TARIFF.road;
+  const byDistance = base + km * perKm;
+  const price = Math.max(min, byDistance);
+  return {
+    price,
+    cost: price * costShare,
+    basis: { kind: "distance", base, rate: perKm, min, minApplied: byDistance < min },
+  };
 }
 
-function airRate(km: number, kg: number): Rate {
-  const band = TARIFF.air.bands.find((item) => km <= item.maxKm) ?? TARIFF.air.bands[0]!;
-  const price = Math.max(band.min, kg * band.perKg);
-  return { price, cost: price * TARIFF.air.costShare };
+/** Entfernungsstufe der Luftfracht für eine Flugstrecke. */
+export function airBand(km: number) {
+  return TARIFF.air.bands.find((item) => km <= item.maxKm) ?? TARIFF.air.bands[0]!;
+}
+
+function airRate(km: number, kg: number): Calculated {
+  const band = airBand(km);
+  const byWeight = kg * band.perKg;
+  const price = Math.max(band.min, byWeight);
+  return {
+    price,
+    cost: price * TARIFF.air.costShare,
+    basis: {
+      kind: "weight",
+      rate: band.perKg,
+      min: band.min,
+      minApplied: byWeight < band.min,
+      distanceKm: Math.round(km),
+    },
+  };
 }
 
 function sum(lines: readonly PriceLine[]): { total: number; cost: number } {
@@ -112,7 +156,11 @@ export function quoteFor(shipment: Priced, plan: RoutePlan, requestedAt: number)
             `fuel:${ref}`,
             "fuel_security",
             "air",
-            { price: fuel, cost: fuel * TARIFF.fuelSecurity.costShare },
+            {
+              price: fuel,
+              cost: fuel * TARIFF.fuelSecurity.costShare,
+              basis: { kind: "weight", rate: TARIFF.fuelSecurity.perKg },
+            },
             { flightNo: step.flightNo, qty: kg },
           ),
         );
@@ -188,12 +236,14 @@ export function rerouteCharge(
     old.delete(item.key);
     const amount = cents(item.amount - (previous?.amount ?? 0));
     const cost = cents((item.cost ?? 0) - (previous?.cost ?? 0));
-    if (amount !== 0 || cost !== 0) lines.push({ ...item, amount, cost });
+    if (amount === 0 && cost === 0) continue;
+    // Der Rechenweg gilt nur für neu hinzugekommene Leistungen, nicht für Differenzbeträge
+    lines.push({ ...item, amount, cost, basis: previous ? undefined : item.basis });
   }
   // Entfallene Leistungen werden gutgeschrieben
   for (const item of old.values()) {
     if (fixed.has(item.key)) continue;
-    lines.push({ ...item, amount: -item.amount, cost: -(item.cost ?? 0) });
+    lines.push({ ...item, amount: -item.amount, cost: -(item.cost ?? 0), basis: undefined });
   }
   const kept = new Set(flightKeys(before.itinerary));
   const changed = flightKeys(after.itinerary).filter((key) => !kept.has(key)).length;
@@ -205,6 +255,7 @@ export function rerouteCharge(
       qty: changed,
       amount: cents(TARIFF.rebooking.price * changed),
       cost: cents(TARIFF.rebooking.cost * changed),
+      basis: { kind: "count", rate: TARIFF.rebooking.price },
     });
   }
   return { at, version, lines, ...sum(lines) };

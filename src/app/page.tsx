@@ -11,13 +11,14 @@ import {
   Wallet,
 } from "lucide-react";
 import Link from "next/link";
-import { type ReactNode, useMemo } from "react";
+import { useMemo } from "react";
 
 import { AlertList } from "@/components/live/AlertList";
 import { liveTone, whereText } from "@/components/live/where";
 import { NetworkPanel } from "@/components/map/NetworkPanel";
 import { ShipmentTable } from "@/components/shipments/ShipmentTable";
 import { Card } from "@/components/ui/Card";
+import { Kpi } from "@/components/ui/Kpi";
 import { LOGGER_DEVICES } from "@/data/equipment";
 import { whereabouts } from "@/engine/progress";
 import { can } from "@/engine/rbac";
@@ -28,29 +29,6 @@ import { formatMoney } from "@/lib/format";
 import { useApp } from "@/store";
 import { useNow } from "@/store/clock";
 import { useVisibleShipments } from "@/store/selectors";
-
-function Kpi({
-  label,
-  value,
-  hint,
-  icon,
-}: {
-  label: string;
-  value: ReactNode;
-  hint?: string;
-  icon: ReactNode;
-}) {
-  return (
-    <div className="rounded-2xl border border-line bg-surface p-4 shadow-card">
-      <div className="flex items-center justify-between text-fg-subtle">
-        <span className="text-xs font-medium text-fg-muted">{label}</span>
-        {icon}
-      </div>
-      <p className="mt-2 text-3xl font-semibold tracking-tight text-fg">{value}</p>
-      {hint && <p className="mt-1 text-xs text-fg-subtle">{hint}</p>}
-    </div>
-  );
-}
 
 export default function ControlTowerPage() {
   const { t, lang } = useT();
