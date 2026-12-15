@@ -6,12 +6,14 @@ import { PriceBreakdown } from "@/components/price/PriceBreakdown";
 import { Pill, type Tone } from "@/components/ui/Pill";
 import { getService } from "@/data/flights";
 import { orgNode } from "@/data/network";
+import { economics } from "@/engine/costing";
 import { routeSummary } from "@/engine/routing";
 import type { Offer, OfferBadge, Shipment } from "@/engine/types";
 import { useT } from "@/i18n/useT";
-import { formatDuration, formatLocal, formatMoney } from "@/lib/format";
+import { formatDuration, formatLocal, formatMoney, formatNumber } from "@/lib/format";
 import { RISK_KEY, RISK_TONE } from "@/lib/labels";
 import { BADGE_KEY } from "@/lib/priceText";
+import { useApp } from "@/store";
 
 const BADGE_TONE: Record<OfferBadge, Tone> = {
   recommended: "accent",
@@ -27,7 +29,8 @@ const BADGE_ICON: Record<OfferBadge, typeof Sparkles> = {
 
 /**
  * Angebote zu einer Anfrage, wie auf einer Buchungsplattform: je Transportkette Weg, Zeiten,
- * Haltezeit-Reserve und Nettopreis; die Kalkulation lässt sich je Angebot aufklappen.
+ * Haltezeit-Reserve und Nettopreis; die Kalkulation lässt sich je Angebot aufklappen. Die
+ * Leitstelle sieht zusätzlich Einstand und Deckungsbeitrag je Angebot.
  */
 export function OfferList({
   draft,
@@ -43,6 +46,7 @@ export function OfferList({
   const { t, lang } = useT();
   const originTz = orgNode(draft.originOrgId)?.tz;
   const destTz = orgNode(draft.destOrgId)?.tz;
+  const targetPct = useApp((state) => state.targetMarginPct);
 
   return (
     <div role="radiogroup" aria-label={t("offer.title")} className="flex flex-col gap-3">
@@ -50,6 +54,10 @@ export function OfferList({
         const selected = offer.id === selectedId;
         const eta = offer.plan.eta ?? offer.plan.plannedEta;
         const transit = (new Date(eta).getTime() - new Date(offer.pickupAt).getTime()) / 60000;
+        const own =
+          offer.quote.cost === undefined
+            ? undefined
+            : economics(offer.quote.total, offer.quote.cost, targetPct);
         return (
           <div
             key={offer.id}
@@ -111,6 +119,18 @@ export function OfferList({
                   {formatMoney(offer.quote.total, lang)}
                 </span>
                 <span className="block text-xs text-fg-subtle">{t("price.net")}</span>
+                {own && (
+                  <span
+                    className={`mt-1 block font-mono text-xs ${
+                      own.meetsTarget ? "text-fg-muted" : "text-warn-text"
+                    }`}
+                  >
+                    {t("offer.own", {
+                      cost: formatMoney(own.cost, lang),
+                      pct: formatNumber(own.marginPct, lang, 1),
+                    })}
+                  </span>
+                )}
               </span>
             </button>
             <details className="border-t border-line px-4 py-2.5 text-sm">

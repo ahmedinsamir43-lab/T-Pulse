@@ -211,7 +211,16 @@ je Schritt des Plans eine Position (Straße nach Kilometern, Luftfracht je Flug 
 und frachtpflichtigem Gewicht, Abfertigung, Umladung, Re-Icing, Verzollung) und ergänzt Verpackung,
 Datenlogger, Überwachung sowie Zuschläge (Express bei weniger als 12 h Vorlauf, Nacht- und
 Wochenendabholung nach Ortszeit des Versenders, Gefahrgut bei Trockeneis). Jede Position trägt
-Preis und angenommenen Einstand. Die Sätze stehen in `data/tariff.ts`.
+Preis, angenommenen Einstand und ihren Rechenweg (`basis`: Pauschale, Grundbetrag plus Kilometer,
+Kilogramm mal Satz, Mindestbetrag). Die Sätze stehen in `data/tariff.ts`.
+
+**Wirtschaftlichkeit.** `engine/costing.ts` wertet die Positionen für die Leitstelle aus:
+Deckungsbeitrag, Zielpreis (Einstand geteilt durch eins minus Ziel-Deckungsbeitrag) und Abstand
+zum Ziel je Sendung, die Gliederung nach Leistungsart, das Gesamtbild aller berechneten Sendungen
+und die Ketten des Transportkalkulators (`costedOptions`, dieselben Angebote wie in der Buchung).
+Eigene Sätze kennt das Modul nicht. Der Ziel-Deckungsbeitrag liegt im Store (`targetMarginPct`,
+Vorgabe aus dem Tarif); `setTargetMargin` ist der Leitstelle vorbehalten und schreibt einen
+Audit-Eintrag. Kunden erhalten keine Auswertung, weil ihren Daten die Einstandskosten fehlen.
 
 **Angebote.** `engine/offers.ts` bepreist alle Ketten, die die Routing-Engine für die Anfrage
 findet, und wählt höchstens vier aus: Empfehlung der Engine, schnellste, günstigste und spätere

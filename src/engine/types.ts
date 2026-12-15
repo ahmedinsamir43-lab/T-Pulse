@@ -231,6 +231,27 @@ export interface PriceLine {
   amount: number;
   /** Einstandskosten; nur für die Leitstelle sichtbar */
   cost?: number;
+  /** Rechenweg des Preises; fehlt bei Differenzbeträgen einer Umplanung */
+  basis?: PriceBasis;
+}
+
+/**
+ * Rechenweg einer Preisposition nach dem Tarif, damit jeder Betrag nachvollziehbar ist.
+ * flat: Pauschale · distance: Grundbetrag + km × Satz · weight: frachtpflichtige kg × Satz ·
+ * count: Anzahl × Satz. Mengen stehen in `qty` der Position.
+ */
+export interface PriceBasis {
+  kind: "flat" | "distance" | "weight" | "count";
+  /** Grundbetrag (Straßentransport) */
+  base?: number;
+  /** Satz je Kilometer, je frachtpflichtigem Kilogramm oder je Stück */
+  rate?: number;
+  /** Mindestbetrag der Position laut Tarif */
+  min?: number;
+  /** Der Mindestbetrag bestimmt den Preis */
+  minApplied?: boolean;
+  /** Flugstrecke in km; nach ihr richtet sich die Entfernungsstufe der Luftfracht */
+  distanceKm?: number;
 }
 
 export interface Quote {
@@ -484,6 +505,7 @@ export type AuditAction =
   | "shipment.release"
   | "shipment.quarantine"
   | "report.export"
+  | "costing.target"
   | "demo.seed";
 
 export type AuditDetails = Record<string, string | number | boolean | null>;
