@@ -293,6 +293,26 @@ describe("Freigabe durch die Leitstelle", () => {
     expect(stored.price?.total).toBe(price);
   });
 
+  it("rechnet den Vorlauf ab Eingang der Anfrage, nicht ab Bearbeitung", () => {
+    const lead = (quote: Quote) =>
+      quote.lines.filter((line) => line.code === "short_notice" || line.code === "express");
+    // Angefragt mit mehr als 24 Stunden Vorlauf: kein Zuschlag
+    const { id, offer, input } = submitted(onRequest({ readyAt: readyAt(40) }));
+    expect(lead(offer.quote)).toHaveLength(0);
+    // Die Leitstelle bearbeitet die Anfrage erst zehn Stunden vor der Abholung
+    const pickup = new Date(offer.pickupAt).getTime();
+    jumpBy(Math.floor((pickup - simMs()) / 60_000) - 600);
+    const late = offersOf(input).find((item) => item.id === offer.id)!;
+    expect(lead(late.quote).map((line) => line.code)).toEqual(["express"]);
+
+    expect(app().releaseRequest(id, offer.id, offer.quote.total, NOTE, false)).toEqual({
+      ok: true,
+    });
+    const released = app().requests.find((item) => item.id === id)!.offer!;
+    expect(lead(released.quote)).toHaveLength(0);
+    expect(released.quote.total).toBe(offer.quote.total);
+  });
+
   it("erteilt auf Wunsch mit der Freigabe eine Preisvereinbarung", () => {
     const { id, offer, input } = submitted();
     expect(app().releaseRequest(id, offer.id, offer.quote.total, NOTE, true)).toEqual({ ok: true });

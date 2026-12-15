@@ -14,6 +14,7 @@ const LINE_KEY: Record<PriceCode, TKey> = {
   first_mile: "price.line.first_mile",
   night_pickup: "price.line.night_pickup",
   weekend_pickup: "price.line.weekend_pickup",
+  short_notice: "price.line.short_notice",
   express: "price.line.express",
   export: "price.line.export",
   air: "price.line.air",

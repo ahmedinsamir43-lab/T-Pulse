@@ -249,8 +249,14 @@ gehören Anmeldung, eine Datenbank und ein nicht erratbarer Tracking-Code dazu (
   fallen betroffene Angebote aus der Sofortbuchung und laufen über die Anfrage.
 - **Preis im Detail** – Jede Position der Kalkulation entspricht einem Schritt der Kette oder einer
   gebuchten Leistung: Verpackung, Datenlogger, Abholung, Exportabfertigung, Luftfracht je Flug,
-  Umladung, Re-Icing, Importverzollung, Zustellung, Überwachung; dazu Zuschläge für Express, Nacht,
-  Wochenende und Trockeneis (Gefahrgut).
+  Umladung, Re-Icing, Importverzollung, Zustellung, Überwachung; dazu Zuschläge für kurzen Vorlauf,
+  Nacht, Wochenende und Trockeneis (Gefahrgut).
+- **Zuschlag für kurzfristige Buchungen** – Liegen zwischen Buchung und Abholung weniger als
+  24 Stunden, fällt der Kurzfristzuschlag an (60 €), bei weniger als 12 Stunden stattdessen der
+  Expresszuschlag (95 €); die Zuschläge addieren sich nicht. Die Buchung weist vorab darauf hin und
+  nennt die Abholbereitschaft, ab der kein Zuschlag anfällt; am Angebot und in der Kalkulation
+  steht er als eigene Position. Bei einer Anfrage zählt der Vorlauf ab ihrem Eingang, nicht ab der
+  Bearbeitung durch die Leitstelle.
 - **Kosten an der Sendung** – Die Karte „Kosten“ zeigt die gebuchte Kalkulation, die Mehr- oder
   Minderkosten jeder Umplanung und den aktuellen Auftragswert. Handlungsoptionen der Engine nennen
   ihre Kosten, bevor die Leitstelle entscheidet (z. B. Re-Icing +140 €, Umbuchung je Flug 80 €).

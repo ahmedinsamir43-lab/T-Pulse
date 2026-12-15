@@ -211,6 +211,7 @@ export type PriceCode =
   | "first_mile"
   | "night_pickup"
   | "weekend_pickup"
+  | "short_notice"
   | "express"
   | "export"
   | "air"

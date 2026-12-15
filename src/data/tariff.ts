@@ -36,7 +36,11 @@ export const TARIFF = {
   /** Abholung zwischen 20 und 6 Uhr Ortszeit bzw. am Wochenende */
   nightPickup: { price: 65, cost: 45 },
   weekendPickup: { price: 85, cost: 60 },
-  /** Abholung weniger als zwölf Stunden nach der Anfrage */
+  /**
+   * Zuschläge für kurzen Vorlauf zwischen Anfrage bzw. Buchung und Abholung: unter 24 Stunden
+   * der Kurzfristzuschlag, unter zwölf Stunden stattdessen der Expresszuschlag
+   */
+  shortNotice: { withinH: 24, price: 60, cost: 32 },
   express: { withinH: 12, price: 95, cost: 50 },
   exportHandling: { price: 95, cost: 62 },
   importClearance: { price: 150, cost: 105 },

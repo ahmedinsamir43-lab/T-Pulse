@@ -757,7 +757,8 @@ export const useApp = create<AppState>()(
           if (note.trim().length < MIN_NOTE) return { ok: false, error: "note_required" };
           const now = simDate();
           const draft = draftShipment(request.studyId, request.originOrgId, request.readyAt, now);
-          const offer = findOffer(draft, now.getTime(), offerId);
+          // Der Vorlauf für Kurzfrist- und Expresszuschlag zählt ab Eingang der Anfrage
+          const offer = findOffer(draft, new Date(request.createdAt).getTime(), offerId);
           if (!offer?.plan.eta) return { ok: false, error: "offer_unavailable" };
           // Oberste Regel: kein Angebot unter dem Ziel-Deckungsbeitrag
           const floor = minReleasePrice(offer.quote, targetMarginPct);

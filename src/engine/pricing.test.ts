@@ -5,9 +5,9 @@ import { TARIFF } from "@/data/tariff";
 import { createShipment, draftShipment } from "./booking";
 import { createDisruption, type DisruptionPreset } from "./disruptions";
 import { findOffer, MAX_OFFERS, offersFor, proposalCharge, QUOTE_STEP_MS } from "./offers";
-import { currentTotal, quoteFor, withoutCost } from "./pricing";
+import { currentTotal, leadSurcharge, quoteFor, withoutCost } from "./pricing";
 import { planInitial, planOf, proposeOptions } from "./routing";
-import type { Offer, Shipment } from "./types";
+import type { Offer, Quote, Shipment } from "./types";
 
 const NOW = new Date("2026-12-09T20:00:00Z");
 const READY = "2026-12-10T12:00:00Z";
@@ -93,15 +93,34 @@ describe("Kalkulation", () => {
     );
   });
 
-  it("erhebt den Expresszuschlag nur bei kurzem Vorlauf", () => {
+  it("staffelt den Zuschlag nach Vorlauf: unter 24 h Kurzfrist, unter 12 h Express", () => {
     const shipment = boston();
     const offer = offersFor(shipment, NOW.getTime())[0]!;
     const pickup = new Date(offer.pickupAt).getTime();
-    const late = quoteFor(shipment, offer.plan, pickup - 2 * HOUR);
-    const early = quoteFor(shipment, offer.plan, pickup - 13 * HOUR);
-    expect(late.lines.some((line) => line.code === "express")).toBe(true);
-    expect(early.lines.some((line) => line.code === "express")).toBe(false);
-    expect(round(late.total - early.total)).toBe(TARIFF.express.price);
+    const has = (quote: Quote, code: string) => quote.lines.some((line) => line.code === code);
+    const express = quoteFor(shipment, offer.plan, pickup - 2 * HOUR);
+    const short = quoteFor(shipment, offer.plan, pickup - 13 * HOUR);
+    const early = quoteFor(shipment, offer.plan, pickup - 25 * HOUR);
+
+    // Die Zuschläge addieren sich nicht: je Buchung höchstens einer
+    expect(has(express, "express")).toBe(true);
+    expect(has(express, "short_notice")).toBe(false);
+    expect(has(short, "short_notice")).toBe(true);
+    expect(has(short, "express")).toBe(false);
+    expect(has(early, "short_notice") || has(early, "express")).toBe(false);
+
+    expect(round(short.total - early.total)).toBe(TARIFF.shortNotice.price);
+    expect(round(express.total - early.total)).toBe(TARIFF.express.price);
+    // Beide Zuschläge tragen sich selbst: Preis über dem eigenen Einstand
+    expect(round((short.cost ?? 0) - (early.cost ?? 0))).toBe(TARIFF.shortNotice.cost);
+    expect(TARIFF.shortNotice.price).toBeGreaterThan(TARIFF.shortNotice.cost);
+  });
+
+  it("zieht die Grenzen genau bei 12 und 24 Stunden", () => {
+    expect(leadSurcharge(12 * HOUR - 1)).toBe("express");
+    expect(leadSurcharge(12 * HOUR)).toBe("short_notice");
+    expect(leadSurcharge(24 * HOUR - 1)).toBe("short_notice");
+    expect(leadSurcharge(24 * HOUR)).toBeUndefined();
   });
 
   it("erhebt den Nachtzuschlag nach der Ortszeit der Abholung", () => {

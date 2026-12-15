@@ -118,13 +118,18 @@ function RequestCalc({ request, targetPct }: { request: TransportRequest; target
     () => draftShipment(request.studyId, request.originOrgId, request.readyAt, new Date(now)),
     [request, now],
   );
-  const options = useMemo(() => costedOptions(draft, now, targetPct), [draft, now, targetPct]);
+  // Der Vorlauf für Kurzfrist- und Expresszuschlag zählt ab Eingang der Anfrage, nicht ab
+  // Bearbeitung durch die Leitstelle
+  const receivedAt = new Date(request.createdAt).getTime();
+  const options = useMemo(
+    () => costedOptions(draft, receivedAt, targetPct),
+    [draft, receivedAt, targetPct],
+  );
   const selected = options.find((item) => item.offer.id === choice) ?? options[0];
   const study = getStudy(request.studyId);
   const originTz = orgNode(request.originOrgId)?.tz;
   const destTz = orgNode(study.destOrgId)?.tz;
   const agreed = hasAgreement(agreements, request);
-  const share = (value: number) => `${formatNumber(value, lang, 1)} %`;
 
   const quote = selected?.offer.quote;
   const floor = quote ? minReleasePrice(quote, targetPct) : 0;
@@ -241,6 +246,18 @@ function RequestCalc({ request, targetPct }: { request: TransportRequest; target
                 {t("request.calc")}
               </h3>
               <dl className="mt-2 flex flex-col gap-1.5 text-sm">
+                <Row
+                  label={t("request.lead")}
+                  value={formatDuration(
+                    Math.max(
+                      0,
+                      Math.round(
+                        (new Date(selected.offer.pickupAt).getTime() - receivedAt) / 60_000,
+                      ),
+                    ),
+                    lang,
+                  )}
+                />
                 <Row label={t("price.cost")} value={formatMoney(result.cost, lang)} />
                 <Row label={t("request.tariffPrice")} value={formatMoney(quote.total, lang)} />
                 <Row
@@ -276,7 +293,10 @@ function RequestCalc({ request, targetPct }: { request: TransportRequest; target
                 </div>
                 <Row
                   label={t("price.margin")}
-                  value={`${formatMoney(result.margin, lang)} · ${share(result.marginPct)}`}
+                  value={`${formatMoney(result.margin, lang)} · ${t("costing.kpi.marginHint", {
+                    pct: formatNumber(result.marginPct, lang, 1),
+                    target: targetPct,
+                  })}`}
                 />
                 <div className="flex items-center justify-between gap-3">
                   <dt className="text-fg-muted">{t("costing.check")}</dt>

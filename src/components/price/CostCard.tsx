@@ -94,7 +94,11 @@ export function CostCard({ price, cancelled }: { price: BookedPrice; cancelled: 
             <div className="flex items-baseline justify-between gap-3 text-fg-muted">
               <dt>{t("price.margin")}</dt>
               <dd className="font-mono text-[13px]">
-                {formatMoney(margin, lang)} · {formatNumber(result.marginPct, lang, 1)} %
+                {formatMoney(margin, lang)} ·{" "}
+                {t("costing.kpi.marginHint", {
+                  pct: formatNumber(result.marginPct, lang, 1),
+                  target: targetPct,
+                })}
               </dd>
             </div>
             <div className="flex items-baseline justify-between gap-3 text-fg-muted">

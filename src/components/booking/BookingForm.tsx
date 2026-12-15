@@ -1,6 +1,14 @@
 "use client";
 
-import { CheckCircle2, CircleAlert, Lock, MessageSquareText, PlugZap, Send } from "lucide-react";
+import {
+  CheckCircle2,
+  CircleAlert,
+  Lock,
+  MessageSquareText,
+  PlugZap,
+  Send,
+  Timer,
+} from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
@@ -12,7 +20,8 @@ import { Card } from "@/components/ui/Card";
 import { Field, INPUT_CLASS, ReadOnly } from "@/components/ui/Field";
 import { JsonBlock } from "@/components/ui/JsonBlock";
 import { Pill } from "@/components/ui/Pill";
-import { getOrg } from "@/data/network";
+import { getOrg, orgNode } from "@/data/network";
+import { TARIFF } from "@/data/tariff";
 import { DEMO_SUBJECTS } from "@/data/studies";
 import {
   defaultReadyAt,
@@ -36,7 +45,13 @@ import {
   type BookingAck,
   type InboundBookingOrder,
 } from "@/integrations/booking";
-import { formatMoney, formatTempRange, fromLocalInput, toLocalInput } from "@/lib/format";
+import {
+  formatLocal,
+  formatMoney,
+  formatTempRange,
+  fromLocalInput,
+  toLocalInput,
+} from "@/lib/format";
 import { simDate, useNow } from "@/store/clock";
 import { useApp } from "@/store";
 
@@ -279,6 +294,10 @@ function BookingDetails({
     [priced, seeCost],
   );
   const offer = offers.find((item) => item.id === offerChoice) ?? offers[0];
+  // Hinweis, sobald eine Kette wegen kurzen Vorlaufs einen Zuschlag trägt
+  const shortLead = priced.some((item) =>
+    item.offer.quote.lines.some((line) => line.code === "short_notice" || line.code === "express"),
+  );
   const belowTarget =
     offer !== undefined && !priced.find((item) => item.offer.id === offer.id)?.inTarget;
   // Ohne Preisvereinbarung, oder wenn kein Angebot das Ziel erreicht, stellt der Kunde eine
@@ -600,6 +619,30 @@ function BookingDetails({
           offer && <Pill tone="idle">{t("offer.tariff", { tariff: offer.quote.tariffId })}</Pill>
         }
       >
+        {shortLead && (
+          <div
+            role="note"
+            className="mb-4 flex items-start gap-3 rounded-xl border border-line bg-surface-2 p-4 text-sm"
+          >
+            <Timer className="mt-0.5 h-5 w-5 shrink-0 text-accent-text" aria-hidden />
+            <div>
+              <p className="font-semibold text-fg">{t("booking.lead.title")}</p>
+              <p className="mt-1 text-fg-muted">
+                {t("booking.lead.text", {
+                  shortH: TARIFF.shortNotice.withinH,
+                  shortPrice: formatMoney(TARIFF.shortNotice.price, lang),
+                  expressH: TARIFF.express.withinH,
+                  expressPrice: formatMoney(TARIFF.express.price, lang),
+                  from: formatLocal(
+                    new Date(quoteNow + TARIFF.shortNotice.withinH * 3_600_000).toISOString(),
+                    lang,
+                    orgNode(originOrgId)?.tz,
+                  ),
+                })}
+              </p>
+            </div>
+          </div>
+        )}
         {requestMode ? (
           <>
             <div className="flex items-start gap-3 rounded-xl border border-line bg-surface-2 p-4">

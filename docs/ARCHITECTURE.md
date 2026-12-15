@@ -209,7 +209,9 @@ lang nicht bewertet. Warnungen ab „Warnung“ quittiert die Leitstelle mit ein
 **Kalkulation.** `engine/pricing.ts` leitet den Preis aus der Transportkette ab: `quoteFor` erzeugt
 je Schritt des Plans eine Position (Straße nach Kilometern, Luftfracht je Flug nach Entfernungsband
 und frachtpflichtigem Gewicht, Abfertigung, Umladung, Re-Icing, Verzollung) und ergänzt Verpackung,
-Datenlogger, Überwachung sowie Zuschläge (Express bei weniger als 12 h Vorlauf, Nacht- und
+Datenlogger, Überwachung sowie Zuschläge (Kurzfrist bei weniger als 24 h Vorlauf zwischen Buchung und Abholung, stattdessen
+Express bei weniger als 12 h, siehe `leadSurcharge`; bei Anfragen zählt der Vorlauf ab Eingang
+der Anfrage; Nacht- und
 Wochenendabholung nach Ortszeit des Versenders, Gefahrgut bei Trockeneis). Jede Position trägt
 Preis, angenommenen Einstand und ihren Rechenweg (`basis`: Pauschale, Grundbetrag plus Kilometer,
 Kilogramm mal Satz, Mindestbetrag). Die Sätze stehen in `data/tariff.ts`.
