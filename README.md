@@ -239,6 +239,10 @@ gehören Anmeldung, eine Datenbank und ein nicht erratbarer Tracking-Code dazu (
   Begründung frei oder lehnt ab. Das Angebot gilt 24 Stunden, längstens bis zur Abholung; der Kunde
   bucht es unter „Meine Anfragen“ zum freigegebenen Preis oder lehnt es ab. Weicht der Preis vom
   Tarif ab, steht die Differenz als Position „Preisanpassung der Leitstelle“ in der Kalkulation.
+- **Buchungen je Kunde** – Die Seite „Kalkulation“ zeigt je Auftraggeber, wie oft er gebucht hat
+  (gesamt und je Relation), dazu Stornos, offene Anfragen, Auftragswert, Deckungsbeitrag und die
+  letzte Buchung. Im Posteingang steht dieselbe Zahl an jeder Anfrage, als Grundlage für Preis und
+  Preisvereinbarung.
 - **Preisvereinbarungen pflegen** – Die Tabelle „Preisvereinbarungen“ zeigt je Relation Buchungen,
   Auftragswert und Deckungsbeitrag. Ab zwei Buchungen ohne Vereinbarung ist die Relation als
   „häufig gebucht“ markiert; erteilen und widerrufen kann nur die Leitstelle, jeweils mit

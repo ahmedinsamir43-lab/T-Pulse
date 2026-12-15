@@ -230,7 +230,8 @@ Preisvereinbarung, der Leitstelle immer. `minReleasePrice` ist der Zielpreis der
 `releasedQuote` hängt die Differenz zwischen Tarif- und Angebotspreis als eigene Position ohne
 Einstand an, `validUntil` begrenzt ein Angebot auf 24 Stunden bzw. die Abholzeit, `visibleRequests`
 filtert je Rolle und entfernt Einstand und Klarnamen, `relationStats` liefert Buchungen und
-Deckungsbeitrag je Relation samt Empfehlung ab zwei Buchungen. Der Store hält `requests` und
+Deckungsbeitrag je Relation samt Empfehlung ab zwei Buchungen, `customerStats` fasst sie je
+Auftraggeber zusammen (Buchungen, Stornos, offene Anfragen, letzte Buchung). Der Store hält `requests` und
 `agreements` und setzt die Regel an einer Stelle durch: `gate` lehnt jede Buchung ab, die für
 Kunden ohne Vereinbarung käme (`price_on_request`) oder unter dem Ziel-Deckungsbeitrag läge
 (`below_target`), gleich ob sie vom Bildschirm, aus der Handy-App oder über die Schnittstelle

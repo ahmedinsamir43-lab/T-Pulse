@@ -983,6 +983,15 @@ export const en: Record<keyof typeof de, string> = {
   "request.noticeControlLink": "Go to costing",
   "request.noticeCustomer": "Released offers waiting for your booking: {count}",
   "request.noticeCustomerLink": "Go to booking",
+  "customer.title": "Bookings per customer",
+  "customer.subtitle":
+    "How often each customer has booked, on which lanes and at what contribution margin. The customer with the most bookings comes first.",
+  "customer.col.customer": "Customer and lanes",
+  "customer.col.cancelled": "Cancelled",
+  "customer.col.requests": "Open requests",
+  "customer.col.last": "Last booking",
+  "customer.times": "booked {count}×",
+  "customer.history": "Customer's bookings so far: {total} · on this lane: {lane}",
   "agreement.title": "Price agreements",
   "agreement.subtitle":
     "On lanes with a price agreement customers see prices right away and book without a request. All other lanes go through request and release.",

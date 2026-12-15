@@ -230,3 +230,61 @@ export function relationStats(
     }),
   );
 }
+
+export interface CustomerStats {
+  /** Auftraggeber: der Sponsor der Studie */
+  sponsorId: string;
+  /** Gebuchte Transporte des Kunden (ohne Stornos) */
+  bookings: number;
+  cancelled: number;
+  /** Anfragen in Kalkulation oder mit offenem Angebot */
+  openRequests: number;
+  revenue: number;
+  cost: number;
+  marginPct: number;
+  lastBookedAt?: Iso;
+  /** Die Relationen des Kunden mit ihrer Buchungszahl */
+  relations: RelationStats[];
+}
+
+/**
+ * Buchungen je Kunde: wie oft ein Auftraggeber gebucht hat, auf welchen Relationen und mit
+ * welchem Deckungsbeitrag. Der Kunde mit den meisten Buchungen steht oben.
+ */
+export function customerStats(
+  studies: readonly { id: string; sponsorId: string; originOrgIds: readonly string[] }[],
+  shipments: readonly Shipment[],
+  requests: readonly TransportRequest[],
+  agreements: readonly PriceAgreement[],
+): CustomerStats[] {
+  const sponsorOf = new Map(studies.map((study) => [study.id, study.sponsorId]));
+  const relations = relationStats(studies, shipments, agreements);
+  const sponsors = [...new Set(studies.map((study) => study.sponsorId))];
+  return sponsors
+    .map((sponsorId): CustomerStats => {
+      const own = relations.filter((item) => sponsorOf.get(item.studyId) === sponsorId);
+      const booked = shipments.filter((item) => sponsorOf.get(item.studyId) === sponsorId);
+      const active = booked.filter((item) => item.status !== "cancelled" && item.price);
+      const revenue = own.reduce((sum, item) => sum + item.revenue, 0);
+      const cost = own.reduce((sum, item) => sum + item.cost, 0);
+      return {
+        sponsorId,
+        bookings: own.reduce((sum, item) => sum + item.bookings, 0),
+        cancelled: booked.filter((item) => item.status === "cancelled").length,
+        openRequests: requests.filter(
+          (item) =>
+            sponsorOf.get(item.studyId) === sponsorId &&
+            (item.status === "open" || item.status === "offered"),
+        ).length,
+        revenue: cents(revenue),
+        cost: cents(cost),
+        marginPct: revenue > 0 ? ((revenue - cost) / revenue) * 100 : 0,
+        lastBookedAt: active
+          .map((item) => item.createdAt)
+          .sort()
+          .at(-1),
+        relations: own,
+      };
+    })
+    .sort((a, b) => b.bookings - a.bookings || a.sponsorId.localeCompare(b.sponsorId));
+}

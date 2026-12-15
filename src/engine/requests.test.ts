@@ -15,6 +15,7 @@ import { draftShipment, type BookingInput } from "./booking";
 import { shipmentEconomics } from "./costing";
 import { offersFor } from "./offers";
 import {
+  customerStats,
   directBooking,
   minReleasePrice,
   relationStats,
@@ -410,6 +411,35 @@ describe("Preisvereinbarungen", () => {
       ok: false,
       errors: ["price_on_request"],
     });
+  });
+
+  it("zählt, wie oft jeder Kunde gebucht hat, je Relation und gesamt", () => {
+    const stats = () => customerStats(STUDIES, app().shipments, app().requests, app().agreements);
+    const helix = () => stats().find((item) => item.sponsorId === "org-helix")!;
+    const before = helix();
+    // Alle Sendungen des Demobestands sind genau einem Kunden zugeordnet
+    expect(stats().reduce((sum, item) => sum + item.bookings, 0)).toBe(app().shipments.length);
+    expect(before.bookings).toBe(before.relations.reduce((sum, item) => sum + item.bookings, 0));
+    expect(before.openRequests).toBe(1);
+    expect(before.lastBookedAt).toBeDefined();
+
+    // Eine weitere Buchung zählt beim Kunden und auf der Relation
+    const booked = app().book(onRequest(), "Im Auftrag des Kunden");
+    expect(booked.ok).toBe(true);
+    if (!booked.ok) return;
+    const after = helix();
+    expect(after.bookings).toBe(before.bookings + 1);
+    expect(after.revenue).toBeGreaterThan(before.revenue);
+    expect(after.relations.find((item) => item.studyId === "study-hlx-vac-118")?.bookings).toBe(2);
+    expect(after.lastBookedAt).toBe(booked.shipment.createdAt);
+    // Der Kunde mit den meisten Buchungen steht oben
+    expect(stats().map((item) => item.bookings)).toEqual(
+      [...stats().map((item) => item.bookings)].sort((a, b) => b - a),
+    );
+
+    // Ein Storno zählt nicht als Buchung, wird aber ausgewiesen
+    expect(app().cancel(booked.shipment.id, "Versand vom Kunden abgesagt")).toBe(true);
+    expect(helix()).toMatchObject({ bookings: before.bookings, cancelled: before.cancelled + 1 });
   });
 
   it("empfiehlt die Vereinbarung für häufig gebuchte Relationen", () => {

@@ -15,11 +15,17 @@ import { Field, INPUT_CLASS } from "@/components/ui/Field";
 import { Pill } from "@/components/ui/Pill";
 import { getService } from "@/data/flights";
 import { orgNode } from "@/data/network";
-import { getStudy } from "@/data/studies";
+import { getStudy, STUDIES } from "@/data/studies";
 import { draftShipment } from "@/engine/booking";
 import { costedOptions, economics } from "@/engine/costing";
 import { QUOTE_STEP_MS } from "@/engine/offers";
-import { hasAgreement, minReleasePrice, suggestedPrice } from "@/engine/requests";
+import {
+  customerStats,
+  hasAgreement,
+  minReleasePrice,
+  relationKey,
+  suggestedPrice,
+} from "@/engine/requests";
 import { routeSummary } from "@/engine/routing";
 import type { TransportRequest } from "@/engine/types";
 import type { TKey } from "@/i18n";
@@ -106,6 +112,7 @@ function RequestCalc({ request, targetPct }: { request: TransportRequest; target
   const release = useApp((state) => state.releaseRequest);
   const reject = useApp((state) => state.rejectRequest);
   const agreements = useApp((state) => state.agreements);
+  const shipments = useApp((state) => state.shipments);
   const now = useNow(QUOTE_STEP_MS);
   const [choice, setChoice] = useState<string | undefined>(undefined);
   // null: Feld zeigt den Vorschlag (Tarifpreis, mindestens Zielpreis)
@@ -126,6 +133,14 @@ function RequestCalc({ request, targetPct }: { request: TransportRequest; target
     [draft, receivedAt, targetPct],
   );
   const selected = options.find((item) => item.offer.id === choice) ?? options[0];
+  // Wie oft der Kunde bisher gebucht hat: Grundlage für Preis und Preisvereinbarung
+  const history = useMemo(() => {
+    const customer = customerStats(STUDIES, shipments, [], agreements).find(
+      (item) => item.sponsorId === getStudy(request.studyId).sponsorId,
+    );
+    const lane = customer?.relations.find((item) => relationKey(item) === relationKey(request));
+    return { total: customer?.bookings ?? 0, lane: lane?.bookings ?? 0 };
+  }, [shipments, agreements, request]);
   const study = getStudy(request.studyId);
   const originTz = orgNode(request.originOrgId)?.tz;
   const destTz = orgNode(study.destOrgId)?.tz;
@@ -158,6 +173,9 @@ function RequestCalc({ request, targetPct }: { request: TransportRequest; target
               by: request.requestedBy,
               created: formatDateTime(request.createdAt, lang),
             })}
+          </p>
+          <p className="mt-0.5 text-xs text-fg-muted">
+            {t("customer.history", { total: history.total, lane: history.lane })}
           </p>
         </div>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm">

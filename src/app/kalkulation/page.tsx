@@ -4,6 +4,7 @@ import { Coins, Lock, Repeat, Target, TrendingUp, Wallet } from "lucide-react";
 import { useMemo } from "react";
 
 import { AgreementTable } from "@/components/costing/AgreementTable";
+import { CustomerTable } from "@/components/costing/CustomerTable";
 import { Calculator } from "@/components/costing/Calculator";
 import { CostStructure } from "@/components/costing/CostStructure";
 import { EconomicsTable } from "@/components/costing/EconomicsTable";
@@ -133,6 +134,10 @@ export default function CostingPage() {
         padded={false}
       >
         <EconomicsTable portfolio={portfolio} shipments={shipments} targetPct={targetPct} />
+      </Card>
+
+      <Card title={t("customer.title")} subtitle={t("customer.subtitle")} padded={false}>
+        <CustomerTable shipments={shipments} />
       </Card>
 
       <Card title={t("agreement.title")} subtitle={t("agreement.subtitle")} padded={false}>

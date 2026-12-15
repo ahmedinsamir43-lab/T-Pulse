@@ -989,6 +989,15 @@ export const de = {
   "request.noticeControlLink": "Zur Kalkulation",
   "request.noticeCustomer": "Freigegebene Angebote warten auf Ihre Buchung: {count}",
   "request.noticeCustomerLink": "Zur Buchung",
+  "customer.title": "Buchungen je Kunde",
+  "customer.subtitle":
+    "Wie oft jeder Kunde gebucht hat, auf welchen Relationen und mit welchem Deckungsbeitrag. Der Kunde mit den meisten Buchungen steht oben.",
+  "customer.col.customer": "Kunde und Relationen",
+  "customer.col.cancelled": "Storniert",
+  "customer.col.requests": "Offene Anfragen",
+  "customer.col.last": "Letzte Buchung",
+  "customer.times": "{count}× gebucht",
+  "customer.history": "Bisherige Buchungen des Kunden: {total} · auf dieser Relation: {lane}",
   "agreement.title": "Preisvereinbarungen",
   "agreement.subtitle":
     "Auf Relationen mit Preisvereinbarung sehen Kunden die Preise sofort und buchen ohne Rückfrage. Alle anderen laufen über Anfrage und Freigabe.",
