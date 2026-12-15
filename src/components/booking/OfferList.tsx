@@ -54,6 +54,9 @@ export function OfferList({
         const selected = offer.id === selectedId;
         const eta = offer.plan.eta ?? offer.plan.plannedEta;
         const transit = (new Date(eta).getTime() - new Date(offer.pickupAt).getTime()) / 60000;
+        const lead = offer.quote.lines.find(
+          (line) => line.code === "short_notice" || line.code === "express",
+        );
         const own =
           offer.quote.cost === undefined
             ? undefined
@@ -119,6 +122,13 @@ export function OfferList({
                   {formatMoney(offer.quote.total, lang)}
                 </span>
                 <span className="block text-xs text-fg-subtle">{t("price.net")}</span>
+                {lead && (
+                  <span className="mt-1 block text-xs text-fg-muted">
+                    {t(lead.code === "express" ? "offer.incl.express" : "offer.incl.short_notice", {
+                      amount: formatMoney(lead.amount, lang),
+                    })}
+                  </span>
+                )}
                 {own && (
                   <span
                     className={`mt-1 block font-mono text-xs ${

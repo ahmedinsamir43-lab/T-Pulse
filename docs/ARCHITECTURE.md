@@ -209,7 +209,9 @@ lang nicht bewertet. Warnungen ab „Warnung“ quittiert die Leitstelle mit ein
 **Kalkulation.** `engine/pricing.ts` leitet den Preis aus der Transportkette ab: `quoteFor` erzeugt
 je Schritt des Plans eine Position (Straße nach Kilometern, Luftfracht je Flug nach Entfernungsband
 und frachtpflichtigem Gewicht, Abfertigung, Umladung, Re-Icing, Verzollung) und ergänzt Verpackung,
-Datenlogger, Überwachung sowie Zuschläge (Express bei weniger als 12 h Vorlauf, Nacht- und
+Datenlogger, Überwachung sowie Zuschläge (Kurzfrist bei weniger als 24 h Vorlauf zwischen Buchung und Abholung, stattdessen
+Express bei weniger als 12 h, siehe `leadSurcharge`; bei Anfragen zählt der Vorlauf ab Eingang
+der Anfrage; Nacht- und
 Wochenendabholung nach Ortszeit des Versenders, Gefahrgut bei Trockeneis). Jede Position trägt
 Preis, angenommenen Einstand und ihren Rechenweg (`basis`: Pauschale, Grundbetrag plus Kilometer,
 Kilogramm mal Satz, Mindestbetrag). Die Sätze stehen in `data/tariff.ts`.
@@ -221,6 +223,22 @@ und die Ketten des Transportkalkulators (`costedOptions`, dieselben Angebote wie
 Eigene Sätze kennt das Modul nicht. Der Ziel-Deckungsbeitrag liegt im Store (`targetMarginPct`,
 Vorgabe aus dem Tarif); `setTargetMargin` ist der Leitstelle vorbehalten und schreibt einen
 Audit-Eintrag. Kunden erhalten keine Auswertung, weil ihren Daten die Einstandskosten fehlen.
+
+**Anfrage und Freigabe.** `engine/requests.ts` enthält die Regeln des Buchungswegs: Eine Relation
+ist das Paar aus Studie und Versender; `directBooking` erlaubt Kunden die Sofortbuchung nur mit
+Preisvereinbarung, der Leitstelle immer. `minReleasePrice` ist der Zielpreis der gewählten Kette,
+`releasedQuote` hängt die Differenz zwischen Tarif- und Angebotspreis als eigene Position ohne
+Einstand an, `validUntil` begrenzt ein Angebot auf 24 Stunden bzw. die Abholzeit, `visibleRequests`
+filtert je Rolle und entfernt Einstand und Klarnamen, `relationStats` liefert Buchungen und
+Deckungsbeitrag je Relation samt Empfehlung ab zwei Buchungen, `customerStats` fasst sie je
+Auftraggeber zusammen (Buchungen, Stornos, offene Anfragen, letzte Buchung). Der Store hält `requests` und
+`agreements` und setzt die Regel an einer Stelle durch: `gate` lehnt jede Buchung ab, die für
+Kunden ohne Vereinbarung käme (`price_on_request`) oder unter dem Ziel-Deckungsbeitrag läge
+(`below_target`), gleich ob sie vom Bildschirm, aus der Handy-App oder über die Schnittstelle
+kommt. `releaseRequest` verweigert Preise unter dem Zielpreis, `acceptRequest` bucht die
+freigegebene Kette zum freigegebenen Preis, und die Uhr lässt abgelaufene Angebote verfallen. Jeder
+Schritt schreibt einen Audit-Eintrag am Vorgang (`request.*`, `agreement.*`). Die zustandslose
+Preisauskunft `POST /api/v1/quotes` kennt den Store nicht und nennt weiter Tarifpreise.
 
 **Angebote.** `engine/offers.ts` bepreist alle Ketten, die die Routing-Engine für die Anfrage
 findet, und wählt höchstens vier aus: Empfehlung der Engine, schnellste, günstigste und spätere

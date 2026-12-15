@@ -22,6 +22,10 @@ import type {
 
 export type BookingError =
   | "offer_unavailable"
+  /** Relation ohne Preisvereinbarung: Der Kunde stellt eine Anfrage */
+  | "price_on_request"
+  /** Der Preis erreicht den Ziel-Deckungsbeitrag nicht */
+  | "below_target"
   | "origin_not_in_study"
   | "subject_required"
   | "kits_required"

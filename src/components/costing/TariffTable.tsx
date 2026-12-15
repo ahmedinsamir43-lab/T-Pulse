@@ -134,6 +134,13 @@ export function TariffTable() {
       "tariff.rule.perShipment",
       TARIFF.monitoring,
     ),
+    flat(
+      "short_notice",
+      "service",
+      "price.line.short_notice",
+      "tariff.rule.perShipment",
+      TARIFF.shortNotice,
+    ),
     flat("express", "service", "price.line.express", "tariff.rule.perShipment", TARIFF.express),
     flat(
       "rebooking",

@@ -53,6 +53,8 @@ const ERRORS: readonly MobileOrderError[] = [
   "no_logger_available",
   "ready_in_past",
   "offer_unavailable",
+  "price_on_request",
+  "below_target",
   "forbidden",
 ];
 

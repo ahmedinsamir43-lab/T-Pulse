@@ -166,7 +166,13 @@ export interface Shipment {
   loggerTypeId: string;
   loggerDeviceId: string;
   status: ShipmentStatus;
-  references: { iwrsOrderId?: string; sapDeliveryNo?: string; bookingRef?: string };
+  references: {
+    iwrsOrderId?: string;
+    sapDeliveryNo?: string;
+    bookingRef?: string;
+    /** Anfrage, aus deren freigegebenem Angebot die Sendung entstand */
+    requestId?: string;
+  };
   remarks?: string;
   cancelReason?: string;
   /** Ist-Zeiten aus dem Simulationsverlauf */
@@ -205,6 +211,7 @@ export type PriceCode =
   | "first_mile"
   | "night_pickup"
   | "weekend_pickup"
+  | "short_notice"
   | "express"
   | "export"
   | "air"
@@ -214,7 +221,8 @@ export type PriceCode =
   | "reicing"
   | "import"
   | "last_mile"
-  | "rebooking";
+  | "rebooking"
+  | "adjustment";
 
 export type PriceGroup = "equipment" | "road" | "air" | "handling" | "service";
 
@@ -290,6 +298,58 @@ export interface Offer {
   plan: RoutePlan;
   quote: Quote;
   badges: OfferBadge[];
+}
+
+// ---------------------------------------------------------------------------------------------
+// Anfragen und Preisvereinbarungen
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Preisvereinbarung für eine Relation (Studie und Versender): Kunden sehen dort die Preise
+ * sofort und buchen ohne Rückfrage. Ohne Vereinbarung stellt der Kunde eine Anfrage.
+ */
+export interface PriceAgreement {
+  studyId: string;
+  originOrgId: string;
+  since: Iso;
+  by: string;
+}
+
+export type RequestStatus = "open" | "offered" | "booked" | "declined" | "rejected" | "expired";
+
+/** Von der Leitstelle kalkuliertes und freigegebenes Angebot zu einer Anfrage. */
+export interface ReleasedOffer {
+  offerId: string;
+  itinerary: Itinerary;
+  pickupAt: Iso;
+  eta: Iso;
+  /** Tarifkalkulation, bei abweichendem Preis mit einer Position „Preisanpassung“ */
+  quote: Quote;
+  releasedAt: Iso;
+  releasedBy: string;
+  validUntil: Iso;
+  note: string;
+}
+
+/** Transportanfrage eines Kunden für eine Relation ohne Preisvereinbarung. */
+export interface TransportRequest {
+  /** z. B. AN-2026-00001 */
+  id: string;
+  studyId: string;
+  originOrgId: string;
+  readyAt: Iso;
+  kitNumbers: string[];
+  subject?: Subject;
+  remarks?: string;
+  createdAt: Iso;
+  requestedByRole: Role;
+  requestedBy: string;
+  status: RequestStatus;
+  offer?: ReleasedOffer;
+  /** Zeitpunkt und Begründung der abschließenden Entscheidung (Ablehnung, Verfall) */
+  closedAt?: Iso;
+  closedNote?: string;
+  shipmentId?: string;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -506,6 +566,13 @@ export type AuditAction =
   | "shipment.quarantine"
   | "report.export"
   | "costing.target"
+  | "request.create"
+  | "request.release"
+  | "request.reject"
+  | "request.decline"
+  | "request.expire"
+  | "agreement.grant"
+  | "agreement.revoke"
   | "demo.seed";
 
 export type AuditDetails = Record<string, string | number | boolean | null>;
@@ -517,7 +584,7 @@ export interface AuditEntry {
   /** Anzeigename des Handelnden, z. B. Organisation oder Schnittstelle */
   actor: string;
   action: AuditAction;
-  entityType: "shipment" | "session" | "logger" | "system";
+  entityType: "shipment" | "session" | "logger" | "system" | "request";
   entityId: string;
   /** Begründung der Aktion (Pflichtangabe) */
   reason: string;

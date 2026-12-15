@@ -18,6 +18,10 @@ manipulationserkennbarer Audit Trail.
   der Verpackung, Live-Telemetrie des Datenloggers und Vorwarnungen, bevor ein Grenzwert reißt.
 - **Auf Störungen reagieren** – Stau, Flugausfall oder Zollbeschau bewertet die Engine sofort und
   schlägt Handlungsoptionen mit Kosten vor; entschieden wird von der Leitstelle, mit Begründung.
+- **Anfragen, kalkulieren, freigeben** – Auf Relationen ohne Preisvereinbarung stellt der Kunde
+  eine Anfrage; die Leitstelle rechnet die Transportkette durch und gibt ein Angebot mit
+  verbindlichem Preis frei. Häufig gebuchte Relationen erhalten eine Preisvereinbarung und sind
+  sofort mit Preis buchbar. Unter dem Ziel-Deckungsbeitrag wird nichts freigegeben oder gebucht.
 - **Transparent kalkulieren** – Die Leitstelle sieht zu jedem Transport Einstand, Preis und
   Deckungsbeitrag, den Rechenweg jeder Position und den Vergleich mit ihrem Ziel-Deckungsbeitrag.
 - **GDP-Nachweis** – Audit Trail mit Hashkette, Temperatur- und Zustellbericht als PDF, Freigabe
@@ -37,24 +41,31 @@ die Vorführung mit sieben Sendungen in unterschiedlichen Phasen.
    Spalte „Patient“ zeigt nur dem Studienzentrum den Klarnamen, sonst das Pseudonym.
 3. **Buchen** – „Buchung“ öffnen, Studie wählen, Angebote mit Preisen vergleichen, ein Angebot
    aufklappen (Preis im Detail) und verbindlich buchen.
-4. **Störfall** – Sendung `CC-2026-00007` (Berlin → Boston) öffnen, unter „Störungen“ die
+4. **Anfrage und Freigabe** – Als Sponsor (Organisation „Helix Biotherapeutics“) unter „Buchung“
+   die Studie `HLX-VAC-118` wählen: Für diese Relation gibt es keine Preisvereinbarung, statt der
+   Preise steht „Anfrage senden“. Als Leitstelle „Kalkulation“ öffnen: Die Anfrage liegt im
+   Posteingang mit Einstand, Tarifpreis und Zielpreis. Einen Preis unter dem Zielpreis eintragen
+   (die Freigabe ist gesperrt), dann wieder den Tarifpreis eintragen, Begründung eingeben, „Preisvereinbarung
+   für diese Relation erteilen“ ankreuzen und freigeben. Zurück als Sponsor: Das Angebot steht unter
+   „Meine Anfragen“ und wird dort gebucht; die Relation ist ab jetzt sofort mit Preis buchbar.
+5. **Störfall** – Sendung `CC-2026-00007` (Berlin → Boston) öffnen, unter „Störungen“ die
    „Zollbeschau am Zielflughafen (+24 h)“ melden. Die Prognose verschiebt sich um einen Tag, die
    Engine empfiehlt Re-Icing am Zielflughafen (+140 €): „Option übernehmen“, Begründung eingeben,
    „Umplanung bestätigen“. Jede Option nennt den Preis für den Kunden, den eigenen Einstand und
    den Deckungsbeitrag danach.
-5. **Kalkulation** – „Kalkulation“ öffnen: Auftragswert, Einstand und Deckungsbeitrag aller
-   Sendungen, die Umplanung aus Schritt 4 als Mehrbetrag. Den Ziel-Deckungsbeitrag von 30 auf 33 %
+6. **Kalkulation** – „Kalkulation“ öffnen: Auftragswert, Einstand und Deckungsbeitrag aller
+   Sendungen, die Umplanung aus Schritt 5 als Mehrbetrag. Den Ziel-Deckungsbeitrag von 30 auf 33 %
    setzen und „Übernehmen“: Drei Sendungen liegen nun unter dem Ziel, jeweils mit Zielpreis. Im
    Transportkalkulator eine Kette aufklappen; unter jeder Position steht ihr Rechenweg.
-6. **Live-Simulation** – in der Simulationsleiste „Start“ und „10×“. Die Uhr hält bei jeder neuen
+7. **Live-Simulation** – in der Simulationsleiste „Start“ und „10×“. Die Uhr hält bei jeder neuen
    Warnung an; die Leitstelle quittiert mit Bewertung („Quittieren“).
-7. **GDP-Bericht** – Sendung `CC-2026-00003` (zugestellt) öffnen, „GDP-Bericht öffnen“, „Drucken /
+8. **GDP-Bericht** – Sendung `CC-2026-00003` (zugestellt) öffnen, „GDP-Bericht öffnen“, „Drucken /
    als PDF speichern“. Als Sponsor (Organisation „Aurora Pacific Therapeutics“) freigeben oder
    sperren.
-8. **Audit Trail** – jede Handlung mit Zeit, Rolle und Begründung; „Kette prüfen“ belegt, dass
+9. **Audit Trail** – jede Handlung mit Zeit, Rolle und Begründung; „Kette prüfen“ belegt, dass
    nichts nachträglich geändert wurde; Export als CSV oder JSON.
-9. **Handy-App** – auf dem Handy `…/mobil` öffnen, `CC-2026-00005` eingeben und die Tour live
-   verfolgen; unter „Buchen“ eine Tour mit Preis buchen, die sofort in der Leitstelle erscheint.
+10. **Handy-App** – auf dem Handy `…/mobil` öffnen, `CC-2026-00005` eingeben und die Tour live
+    verfolgen; unter „Buchen“ eine Tour mit Preis buchen, die sofort in der Leitstelle erscheint.
 
 ## Start
 
@@ -220,10 +231,36 @@ gehören Anmeldung, eine Datenbank und ein nicht erratbarer Tracking-Code dazu (
   Versender und Abholzeit bis zu vier buchbare Transportketten: Empfehlung, schnellste und
   günstigste Kette sowie spätere Abholungen, jeweils mit Weg, Flügen, Abhol- und Zustellzeit,
   Haltezeit-Reserve und Nettopreis. Gebucht wird genau das gewählte Angebot zum angezeigten Preis.
+- **Preisvereinbarung oder Anfrage** – Sofort mit Preis buchen Studienzentrum und Sponsor nur auf
+  Relationen (Studie und Versender) mit Preisvereinbarung, und dort nur Angebote, die den
+  Ziel-Deckungsbeitrag erreichen. Auf allen anderen Relationen senden sie eine Anfrage. Die
+  Leitstelle wählt im Posteingang der Seite „Kalkulation“ die Transportkette, sieht Einstand,
+  Tarifpreis und Zielpreis, legt den Angebotspreis fest (mindestens der Zielpreis) und gibt mit
+  Begründung frei oder lehnt ab. Das Angebot gilt 24 Stunden, längstens bis zur Abholung; der Kunde
+  bucht es unter „Meine Anfragen“ zum freigegebenen Preis oder lehnt es ab. Weicht der Preis vom
+  Tarif ab, steht die Differenz als Position „Preisanpassung der Leitstelle“ in der Kalkulation.
+- **Buchungen je Kunde** – Die Seite „Kalkulation“ zeigt je Auftraggeber, wie oft er gebucht hat
+  (gesamt und je Relation), dazu Stornos, offene Anfragen, Auftragswert, Deckungsbeitrag und die
+  letzte Buchung. Im Posteingang steht dieselbe Zahl an jeder Anfrage, als Grundlage für Preis und
+  Preisvereinbarung.
+- **Preisvereinbarungen pflegen** – Die Tabelle „Preisvereinbarungen“ zeigt je Relation Buchungen,
+  Auftragswert und Deckungsbeitrag. Ab zwei Buchungen ohne Vereinbarung ist die Relation als
+  „häufig gebucht“ markiert; erteilen und widerrufen kann nur die Leitstelle, jeweils mit
+  Begründung im Audit Trail. Eine Vereinbarung lässt sich auch direkt mit einer Freigabe erteilen.
+- **Wirtschaftlichkeit geht vor** – Kein Weg führt unter den Ziel-Deckungsbeitrag: Die Freigabe
+  eines Preises unter dem Zielpreis ist gesperrt, Kunden sehen nur Angebote im Ziel, und auch die
+  Leitstelle selbst kann ein Angebot unter dem Ziel nicht buchen. Hebt die Leitstelle das Ziel an,
+  fallen betroffene Angebote aus der Sofortbuchung und laufen über die Anfrage.
 - **Preis im Detail** – Jede Position der Kalkulation entspricht einem Schritt der Kette oder einer
   gebuchten Leistung: Verpackung, Datenlogger, Abholung, Exportabfertigung, Luftfracht je Flug,
-  Umladung, Re-Icing, Importverzollung, Zustellung, Überwachung; dazu Zuschläge für Express, Nacht,
-  Wochenende und Trockeneis (Gefahrgut).
+  Umladung, Re-Icing, Importverzollung, Zustellung, Überwachung; dazu Zuschläge für kurzen Vorlauf,
+  Nacht, Wochenende und Trockeneis (Gefahrgut).
+- **Zuschlag für kurzfristige Buchungen** – Liegen zwischen Buchung und Abholung weniger als
+  24 Stunden, fällt der Kurzfristzuschlag an (60 €), bei weniger als 12 Stunden stattdessen der
+  Expresszuschlag (95 €); die Zuschläge addieren sich nicht. Die Buchung weist vorab darauf hin und
+  nennt die Abholbereitschaft, ab der kein Zuschlag anfällt; am Angebot und in der Kalkulation
+  steht er als eigene Position. Bei einer Anfrage zählt der Vorlauf ab ihrem Eingang, nicht ab der
+  Bearbeitung durch die Leitstelle.
 - **Kosten an der Sendung** – Die Karte „Kosten“ zeigt die gebuchte Kalkulation, die Mehr- oder
   Minderkosten jeder Umplanung und den aktuellen Auftragswert. Handlungsoptionen der Engine nennen
   ihre Kosten, bevor die Leitstelle entscheidet (z. B. Re-Icing +140 €, Umbuchung je Flug 80 €).
@@ -240,10 +277,14 @@ gehören Anmeldung, eine Datenbank und ein nicht erratbarer Tracking-Code dazu (
 - **Tarifgrundlagen** – Alle Sätze des Tarifs mit dem angenommenen Einstand, sodass sich jede
   Kalkulation nachrechnen lässt.
 - **Wer was sieht** – Studienzentrum und Sponsor sehen Preise mit Rechenweg und buchen für eigene
-  Abgänge bzw. eigene Studien. Einstandskosten, Deckungsbeitrag und die Seite „Kalkulation“ sieht
-  nur die Leitstelle.
-- **Schnittstelle** – `POST /api/v1/quotes` liefert dieselben Angebote für Kundensysteme; die
-  Angebotsnummer kann als `offerId` im Buchungsauftrag mitgegeben werden.
+  Abgänge bzw. eigene Studien; ihre Anfragen und Angebote sehen nur sie selbst und die Leitstelle.
+  Einstandskosten, Deckungsbeitrag und die Seite „Kalkulation“ sieht nur die Leitstelle.
+- **Schnittstelle** – `POST /api/v1/quotes` liefert die Tarifangebote für Kundensysteme; die
+  Angebotsnummer kann als `offerId` im Buchungsauftrag mitgegeben werden. Die Preisauskunft kennt
+  im Demonstrator keine Preisvereinbarungen; geprüft wird bei der Buchung: Ein Auftrag für eine
+  Relation ohne Vereinbarung wird mit `price_on_request` abgelehnt, ein Angebot unter dem Ziel mit
+  `below_target`. Dasselbe gilt für Buchungen aus der Handy-App; Anfragen stellt der Kunde in der
+  Webapp.
 
 Der Tarif (`src/data/tariff.ts`, „DEMO-2026-1“) ist erfunden: keine Marktpreise und kein Angebot
 eines Unternehmens. Alle Beträge netto in Euro.

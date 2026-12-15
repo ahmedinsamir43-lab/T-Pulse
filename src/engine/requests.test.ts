@@ -1,0 +1,454 @@
+/**
+ * Anfragen und Preisvereinbarungen: Kunden buchen ohne Rückfrage nur auf Relationen mit
+ * Preisvereinbarung; sonst kalkuliert die Leitstelle und gibt ein Angebot frei. Auf beiden
+ * Wegen entsteht keine Buchung unter dem Ziel-Deckungsbeitrag.
+ */
+import { beforeEach, describe, expect, it } from "vitest";
+
+import { STUDIES } from "@/data/studies";
+import { verifyChain } from "@/engine/audit";
+import { useApp } from "@/store";
+import { simMs } from "@/store/clock";
+import { jumpBy } from "@/store/driver";
+
+import { draftShipment, type BookingInput } from "./booking";
+import { shipmentEconomics } from "./costing";
+import { offersFor } from "./offers";
+import {
+  customerStats,
+  directBooking,
+  minReleasePrice,
+  relationStats,
+  releasedQuote,
+  suggestedPrice,
+  visibleRequests,
+} from "./requests";
+import type { Quote } from "./types";
+
+const app = () => useApp.getState();
+const readyAt = (hours = 6) => new Date(simMs() + hours * 3600_000).toISOString();
+const NOTE = "Kalkulation geprüft, Kette mit ausreichender Haltezeit-Reserve";
+
+/** São Paulo → Miami: Relation ohne Preisvereinbarung, Sponsor Helix */
+const onRequest = (changes: Partial<BookingInput> = {}): BookingInput => ({
+  studyId: "study-hlx-vac-118",
+  originOrgId: "org-hcsp",
+  readyAt: readyAt(),
+  kitNumbers: ["KIT-118-09001"],
+  subject: { pseudonym: "BR-031-0301" },
+  source: "manual",
+  ...changes,
+});
+/** Berlin → Boston: Relation mit Preisvereinbarung */
+const agreed = (changes: Partial<BookingInput> = {}): BookingInput => ({
+  studyId: "study-hlx-onc-301",
+  originOrgId: "org-charite",
+  readyAt: readyAt(),
+  kitNumbers: ["KIT-301-09001"],
+  subject: { pseudonym: "DE-001-0142" },
+  source: "manual",
+  ...changes,
+});
+const offersOf = (input: BookingInput) =>
+  offersFor(
+    draftShipment(input.studyId, input.originOrgId, input.readyAt, new Date(simMs())),
+    simMs(),
+  );
+const asSponsor = (orgId = "org-helix") => {
+  app().setRole("sponsor");
+  app().setIdentity(orgId);
+};
+/** Sponsor stellt eine Anfrage; zurück in der Rolle Leitstelle. */
+const submitted = (input = onRequest()) => {
+  asSponsor();
+  const result = app().requestTransport(input, "Außerplanmäßiger Versand");
+  if (!result.ok) throw new Error(result.errors.join(","));
+  app().setRole("control");
+  return { id: result.request.id, input, offer: offersOf(input)[0]! };
+};
+
+beforeEach(() => {
+  app().resetDemo();
+});
+
+describe("Regeln", () => {
+  const quote: Quote = {
+    tariffId: "T",
+    currency: "EUR",
+    chargeableKg: 10,
+    total: 1000,
+    cost: 750,
+    lines: [{ key: "a", code: "air", group: "air", amount: 1000, cost: 750 }],
+  };
+
+  it("lässt die Leitstelle immer, Kunden nur mit Preisvereinbarung direkt buchen", () => {
+    const relation = { studyId: "s", originOrgId: "o" };
+    const agreement = [{ ...relation, since: "2026-01-01T00:00:00.000Z", by: "x" }];
+    expect(directBooking("control", [], relation)).toBe(true);
+    expect(directBooking("sponsor", [], relation)).toBe(false);
+    expect(directBooking("site", agreement, relation)).toBe(true);
+    expect(directBooking("site", agreement, { ...relation, originOrgId: "p" })).toBe(false);
+  });
+
+  it("schlägt den Tarifpreis vor, mindestens aber den Zielpreis", () => {
+    // 750 € Einstand: bei 20 % Ziel 937,50 €, bei 30 % Ziel 1.071,43 €
+    expect(minReleasePrice(quote, 20)).toBe(937.5);
+    expect(suggestedPrice(quote, 20)).toBe(1000);
+    expect(suggestedPrice(quote, 30)).toBe(1071.43);
+  });
+
+  it("führt eine Abweichung vom Tarif als eigene Position ohne Einstand", () => {
+    expect(releasedQuote(quote, 1000)).toBe(quote);
+    const raised = releasedQuote(quote, 1071.43);
+    expect(raised.total).toBe(1071.43);
+    expect(raised.cost).toBe(750);
+    expect(raised.lines.at(-1)).toMatchObject({ code: "adjustment", amount: 71.43, cost: 0 });
+    expect(raised.lines.reduce((sum, line) => sum + line.amount, 0)).toBeCloseTo(1071.43, 2);
+  });
+});
+
+describe("Demodaten", () => {
+  it("beginnen mit vier Preisvereinbarungen und einer offenen Anfrage", () => {
+    expect(app().agreements).toHaveLength(4);
+    expect(app().requests).toHaveLength(1);
+    expect(app().requests[0]).toMatchObject({
+      status: "open",
+      studyId: "study-hlx-cgt-220",
+      requestedByRole: "sponsor",
+    });
+    expect(app().requests[0]!.id).toMatch(/^AN-\d{4}-00001$/);
+    expect(verifyChain(app().audit).ok).toBe(true);
+  });
+
+  it("kennen jede Relation mit Buchungen und Stand der Vereinbarung", () => {
+    const stats = relationStats(STUDIES, app().shipments, app().agreements);
+    expect(stats).toHaveLength(8);
+    expect(stats.filter((item) => item.agreed)).toHaveLength(4);
+    expect(stats.reduce((sum, item) => sum + item.bookings, 0)).toBe(7);
+    expect(stats.every((item) => !item.recommended)).toBe(true);
+  });
+});
+
+describe("Buchungsweg der Kunden", () => {
+  it("bucht mit Preisvereinbarung direkt und sonst nur über eine Anfrage", () => {
+    asSponsor();
+    const direct = app().book(agreed({ offerId: offersOf(agreed())[0]!.id }), "Planmäßig");
+    expect(direct.ok).toBe(true);
+    const before = app().shipments.length;
+    expect(app().book(onRequest(), "Planmäßig")).toEqual({
+      ok: false,
+      errors: ["price_on_request"],
+    });
+    expect(app().shipments).toHaveLength(before);
+  });
+
+  it("lässt die Leitstelle auch ohne Preisvereinbarung direkt buchen", () => {
+    expect(app().book(onRequest(), "Im Auftrag des Kunden").ok).toBe(true);
+  });
+
+  it("lehnt Handy-Buchungen auf Relationen ohne Preisvereinbarung ab", () => {
+    const input = onRequest();
+    const offer = offersOf(input)[0]!;
+    expect(
+      app().bookRemote({
+        orderId: "app-3f0c2a9e-0002",
+        actor: { role: "sponsor", orgId: "org-helix" },
+        studyId: input.studyId,
+        originOrgId: input.originOrgId,
+        readyAt: input.readyAt,
+        kitNumbers: input.kitNumbers,
+        subjectPseudonym: "BR-031-0301",
+        offerId: offer.id,
+        quotedTotal: offer.quote.total,
+        reason: "Planmäßig",
+      }),
+    ).toEqual({ ok: false, errors: ["price_on_request"] });
+  });
+
+  it("bucht nichts direkt, was den Ziel-Deckungsbeitrag nicht erreicht", () => {
+    expect(app().setTargetMargin(60)).toBe(true);
+    const before = app().shipments.length;
+    expect(app().book(agreed(), "Im Auftrag")).toEqual({ ok: false, errors: ["below_target"] });
+    app().setRole("site");
+    expect(app().book(agreed(), "Planmäßig")).toEqual({ ok: false, errors: ["below_target"] });
+    expect(app().shipments).toHaveLength(before);
+  });
+});
+
+describe("Anfrage", () => {
+  it("nimmt die Anfrage eines Kunden auf und prüft die Angaben", () => {
+    asSponsor();
+    const result = app().requestTransport(onRequest(), "Außerplanmäßiger Versand");
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.request).toMatchObject({ status: "open", requestedByRole: "sponsor" });
+    expect(result.request.id).toMatch(/^AN-\d{4}-00002$/);
+    expect(result.request.requestedBy).toContain("Helix");
+    const entry = app().audit.at(-1)!;
+    expect(entry).toMatchObject({ action: "request.create", entityId: result.request.id });
+    // Kein Datenlogger belegt, keine Sendung entstanden
+    expect(app().shipments).toHaveLength(7);
+
+    expect(app().requestTransport(onRequest({ kitNumbers: [] }), "x")).toEqual({
+      ok: false,
+      errors: ["kits_required"],
+    });
+    expect(app().requestTransport(onRequest({ readyAt: readyAt(-2) }), "x")).toEqual({
+      ok: false,
+      errors: ["ready_in_past"],
+    });
+  });
+
+  it("lässt die Leitstelle keine Anfrage stellen und fremde Sponsoren nicht für andere", () => {
+    expect(app().requestTransport(onRequest(), "x")).toEqual({ ok: false, errors: ["forbidden"] });
+    asSponsor("org-novarelis");
+    expect(app().requestTransport(onRequest(), "x")).toEqual({ ok: false, errors: ["forbidden"] });
+  });
+
+  it("zeigt Kunden nur die eigenen Anfragen, ohne Einstandskosten", () => {
+    const { id, offer } = submitted();
+    expect(app().releaseRequest(id, offer.id, offer.quote.total, NOTE, false)).toEqual({
+      ok: true,
+    });
+    const helix = visibleRequests({ ...app().session, role: "sponsor" }, app().requests);
+    expect(helix.map((item) => item.id)).toContain(id);
+    const view = helix.find((item) => item.id === id)!;
+    expect(view.offer?.quote.cost).toBeUndefined();
+    expect(view.offer?.quote.lines.every((line) => line.cost === undefined)).toBe(true);
+    // Die Leitstelle behält die Einstandskosten
+    expect(app().requests.find((item) => item.id === id)?.offer?.quote.cost).toBeGreaterThan(0);
+
+    const other = visibleRequests(
+      { role: "sponsor", siteOrgId: "org-charite", sponsorOrgId: "org-novarelis" },
+      app().requests,
+    );
+    expect(other).toHaveLength(0);
+    const site = visibleRequests(
+      { role: "site", siteOrgId: "org-charite", sponsorOrgId: "org-helix" },
+      app().requests,
+    );
+    expect(site).toHaveLength(0);
+  });
+});
+
+describe("Freigabe durch die Leitstelle", () => {
+  it("gibt nur die Leitstelle frei, mit Begründung", () => {
+    const { id, offer } = submitted();
+    expect(app().releaseRequest(id, offer.id, offer.quote.total, "kurz", false)).toEqual({
+      ok: false,
+      error: "note_required",
+    });
+    expect(app().releaseRequest(id, "OF-00000000", offer.quote.total, NOTE, false)).toEqual({
+      ok: false,
+      error: "offer_unavailable",
+    });
+    asSponsor();
+    expect(app().releaseRequest(id, offer.id, offer.quote.total, NOTE, false)).toEqual({
+      ok: false,
+      error: "forbidden",
+    });
+    expect(app().requests.find((item) => item.id === id)?.status).toBe("open");
+  });
+
+  it("gibt kein Angebot unter dem Ziel-Deckungsbeitrag frei", () => {
+    const { id, offer } = submitted();
+    const floor = minReleasePrice(offer.quote, app().targetMarginPct);
+    expect(floor).toBeLessThan(offer.quote.total);
+    expect(app().releaseRequest(id, offer.id, floor - 1, NOTE, false)).toEqual({
+      ok: false,
+      error: "below_target",
+    });
+    expect(app().releaseRequest(id, offer.id, Number.NaN, NOTE, false)).toEqual({
+      ok: false,
+      error: "below_target",
+    });
+    // Genau der Zielpreis ist zulässig
+    expect(app().releaseRequest(id, offer.id, floor, NOTE, false)).toEqual({ ok: true });
+    const request = app().requests.find((item) => item.id === id)!;
+    expect(request.status).toBe("offered");
+    expect(request.offer?.quote.total).toBe(floor);
+    expect(request.offer?.quote.lines.at(-1)?.code).toBe("adjustment");
+    // Ein zweites Mal lässt sich dieselbe Anfrage nicht freigeben
+    expect(app().releaseRequest(id, offer.id, floor, NOTE, false)).toEqual({
+      ok: false,
+      error: "not_open",
+    });
+  });
+
+  it("hebt den Preis an, wenn das Ziel über dem Tarif liegt", () => {
+    const { id, offer } = submitted();
+    app().setTargetMargin(40);
+    const price = suggestedPrice(offer.quote, 40);
+    expect(price).toBeGreaterThan(offer.quote.total);
+    expect(app().releaseRequest(id, offer.id, offer.quote.total, NOTE, false)).toEqual({
+      ok: false,
+      error: "below_target",
+    });
+    expect(app().releaseRequest(id, offer.id, price, NOTE, false)).toEqual({ ok: true });
+    asSponsor();
+    const booked = app().acceptRequest(id);
+    expect(booked.ok).toBe(true);
+    if (!booked.ok) return;
+    const stored = app().shipments.find((item) => item.id === booked.shipment.id)!;
+    expect(shipmentEconomics(stored, 40)?.meetsTarget).toBe(true);
+    expect(stored.price?.total).toBe(price);
+  });
+
+  it("rechnet den Vorlauf ab Eingang der Anfrage, nicht ab Bearbeitung", () => {
+    const lead = (quote: Quote) =>
+      quote.lines.filter((line) => line.code === "short_notice" || line.code === "express");
+    // Angefragt mit mehr als 24 Stunden Vorlauf: kein Zuschlag
+    const { id, offer, input } = submitted(onRequest({ readyAt: readyAt(40) }));
+    expect(lead(offer.quote)).toHaveLength(0);
+    // Die Leitstelle bearbeitet die Anfrage erst zehn Stunden vor der Abholung
+    const pickup = new Date(offer.pickupAt).getTime();
+    jumpBy(Math.floor((pickup - simMs()) / 60_000) - 600);
+    const late = offersOf(input).find((item) => item.id === offer.id)!;
+    expect(lead(late.quote).map((line) => line.code)).toEqual(["express"]);
+
+    expect(app().releaseRequest(id, offer.id, offer.quote.total, NOTE, false)).toEqual({
+      ok: true,
+    });
+    const released = app().requests.find((item) => item.id === id)!.offer!;
+    expect(lead(released.quote)).toHaveLength(0);
+    expect(released.quote.total).toBe(offer.quote.total);
+  });
+
+  it("erteilt auf Wunsch mit der Freigabe eine Preisvereinbarung", () => {
+    const { id, offer, input } = submitted();
+    expect(app().releaseRequest(id, offer.id, offer.quote.total, NOTE, true)).toEqual({ ok: true });
+    expect(app().agreements).toHaveLength(5);
+    expect(app().audit.at(-1)).toMatchObject({ action: "agreement.grant" });
+    expect(app().audit.at(-2)).toMatchObject({ action: "request.release", entityId: id });
+    // Die nächste Buchung dieser Relation braucht keine Anfrage mehr
+    asSponsor();
+    expect(app().book({ ...input, kitNumbers: ["KIT-118-09002"] }, "Planmäßig").ok).toBe(true);
+    expect(verifyChain(app().audit).ok).toBe(true);
+  });
+
+  it("lehnt eine Anfrage mit Begründung ab", () => {
+    const { id } = submitted();
+    expect(app().rejectRequest(id, "kurz")).toBe(false);
+    expect(app().rejectRequest(id, "Keine Flugverbindung mit ausreichender Haltezeit")).toBe(true);
+    expect(app().requests.find((item) => item.id === id)).toMatchObject({ status: "rejected" });
+    expect(app().audit.at(-1)).toMatchObject({ action: "request.reject", entityId: id });
+  });
+});
+
+describe("Buchung des freigegebenen Angebots", () => {
+  it("bucht zum freigegebenen Preis und verweist auf die Anfrage", () => {
+    const { id, offer } = submitted();
+    app().releaseRequest(id, offer.id, offer.quote.total, NOTE, false);
+    // Die Leitstelle nimmt das Angebot nicht selbst an: gebucht wird im Namen des Kunden
+    asSponsor("org-novarelis");
+    expect(app().acceptRequest(id)).toEqual({ ok: false, errors: ["forbidden"] });
+    asSponsor();
+    const booked = app().acceptRequest(id);
+    expect(booked.ok).toBe(true);
+    if (!booked.ok) return;
+    expect(booked.shipment.price?.total).toBe(offer.quote.total);
+    expect(booked.shipment.price?.offerId).toBe(offer.id);
+    expect(booked.shipment.references.requestId).toBe(id);
+    expect(booked.shipment.route?.itinerary).toEqual(offer.itinerary);
+    expect(app().requests.find((item) => item.id === id)).toMatchObject({
+      status: "booked",
+      shipmentId: booked.shipment.id,
+    });
+    const entry = app().audit.find(
+      (item) => item.action === "shipment.book" && item.entityId === booked.shipment.id,
+    )!;
+    expect(entry.reason).toContain(id);
+    // Ein Angebot lässt sich nur einmal buchen
+    expect(app().acceptRequest(id)).toEqual({ ok: false, errors: ["offer_unavailable"] });
+    expect(verifyChain(app().audit).ok).toBe(true);
+  });
+
+  it("lässt den Kunden ein Angebot mit Begründung ablehnen", () => {
+    const { id, offer } = submitted();
+    app().releaseRequest(id, offer.id, offer.quote.total, NOTE, false);
+    expect(app().declineRequest(id, "Versand wird auf nächste Woche verschoben")).toBe(false);
+    asSponsor();
+    expect(app().declineRequest(id, "Versand wird auf nächste Woche verschoben")).toBe(true);
+    expect(app().requests.find((item) => item.id === id)?.status).toBe("declined");
+    expect(app().acceptRequest(id)).toEqual({ ok: false, errors: ["offer_unavailable"] });
+  });
+
+  it("lässt ein Angebot nach Ablauf der Gültigkeit verfallen", () => {
+    const { id, offer } = submitted();
+    app().releaseRequest(id, offer.id, offer.quote.total, NOTE, false);
+    const valid = Date.parse(app().requests.find((item) => item.id === id)!.offer!.validUntil);
+    expect(valid).toBeLessThanOrEqual(Date.parse(offer.pickupAt));
+    jumpBy(Math.ceil((valid - simMs()) / 60_000) + 5);
+    expect(app().requests.find((item) => item.id === id)?.status).toBe("expired");
+    expect(
+      app().audit.some((item) => item.action === "request.expire" && item.entityId === id),
+    ).toBe(true);
+    asSponsor();
+    expect(app().acceptRequest(id)).toEqual({ ok: false, errors: ["offer_unavailable"] });
+    expect(verifyChain(app().audit).ok).toBe(true);
+  });
+});
+
+describe("Preisvereinbarungen", () => {
+  it("erteilt und widerruft nur die Leitstelle, mit Begründung", () => {
+    const relation = ["study-hlx-vac-118", "org-hcsp"] as const;
+    expect(app().setAgreement(...relation, true, "kurz")).toBe(false);
+    expect(app().setAgreement(...relation, true, "Regelmäßige Tour, Preise bestätigt")).toBe(true);
+    expect(app().setAgreement(...relation, true, "Regelmäßige Tour, Preise bestätigt")).toBe(false);
+    expect(
+      app().setAgreement("study-hlx-vac-118", "org-charite", true, "Unbekannte Relation"),
+    ).toBe(false);
+    expect(app().agreements).toHaveLength(5);
+    asSponsor();
+    expect(app().book(onRequest(), "Planmäßig").ok).toBe(true);
+    expect(app().setAgreement(...relation, false, "Kunde will es so haben")).toBe(false);
+
+    app().setRole("control");
+    expect(app().setAgreement(...relation, false, "Tarif wird neu verhandelt")).toBe(true);
+    expect(app().audit.at(-1)).toMatchObject({ action: "agreement.revoke" });
+    asSponsor();
+    expect(app().book(onRequest({ kitNumbers: ["KIT-118-09003"] }), "Planmäßig")).toEqual({
+      ok: false,
+      errors: ["price_on_request"],
+    });
+  });
+
+  it("zählt, wie oft jeder Kunde gebucht hat, je Relation und gesamt", () => {
+    const stats = () => customerStats(STUDIES, app().shipments, app().requests, app().agreements);
+    const helix = () => stats().find((item) => item.sponsorId === "org-helix")!;
+    const before = helix();
+    // Alle Sendungen des Demobestands sind genau einem Kunden zugeordnet
+    expect(stats().reduce((sum, item) => sum + item.bookings, 0)).toBe(app().shipments.length);
+    expect(before.bookings).toBe(before.relations.reduce((sum, item) => sum + item.bookings, 0));
+    expect(before.openRequests).toBe(1);
+    expect(before.lastBookedAt).toBeDefined();
+
+    // Eine weitere Buchung zählt beim Kunden und auf der Relation
+    const booked = app().book(onRequest(), "Im Auftrag des Kunden");
+    expect(booked.ok).toBe(true);
+    if (!booked.ok) return;
+    const after = helix();
+    expect(after.bookings).toBe(before.bookings + 1);
+    expect(after.revenue).toBeGreaterThan(before.revenue);
+    expect(after.relations.find((item) => item.studyId === "study-hlx-vac-118")?.bookings).toBe(2);
+    expect(after.lastBookedAt).toBe(booked.shipment.createdAt);
+    // Der Kunde mit den meisten Buchungen steht oben
+    expect(stats().map((item) => item.bookings)).toEqual(
+      [...stats().map((item) => item.bookings)].sort((a, b) => b - a),
+    );
+
+    // Ein Storno zählt nicht als Buchung, wird aber ausgewiesen
+    expect(app().cancel(booked.shipment.id, "Versand vom Kunden abgesagt")).toBe(true);
+    expect(helix()).toMatchObject({ bookings: before.bookings, cancelled: before.cancelled + 1 });
+  });
+
+  it("empfiehlt die Vereinbarung für häufig gebuchte Relationen", () => {
+    // Zweite Buchung São Paulo → Miami durch die Leitstelle
+    expect(app().book(onRequest(), "Im Auftrag des Kunden").ok).toBe(true);
+    const stat = relationStats(STUDIES, app().shipments, app().agreements).find(
+      (item) => item.studyId === "study-hlx-vac-118",
+    )!;
+    expect(stat).toMatchObject({ bookings: 2, agreed: false, recommended: true });
+    expect(stat.marginPct).toBeGreaterThan(30);
+  });
+});

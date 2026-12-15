@@ -88,8 +88,18 @@ function sum(lines: readonly PriceLine[]): { total: number; cost: number } {
 }
 
 /**
+ * Zuschlag für kurzen Vorlauf: unter 24 Stunden bis zur Abholung der Kurzfristzuschlag, unter
+ * zwölf Stunden stattdessen der Expresszuschlag. Die Zuschläge addieren sich nicht.
+ */
+export function leadSurcharge(leadMs: number): "express" | "short_notice" | undefined {
+  if (leadMs < TARIFF.express.withinH * HOUR) return "express";
+  if (leadMs < TARIFF.shortNotice.withinH * HOUR) return "short_notice";
+  return undefined;
+}
+
+/**
  * Kalkulation einer Transportkette. `requestedAt` ist der Zeitpunkt der Anfrage bzw. Buchung;
- * er entscheidet über den Express-Zuschlag.
+ * der Vorlauf bis zur Abholung entscheidet über Kurzfrist- und Expresszuschlag.
  */
 export function quoteFor(shipment: Priced, plan: RoutePlan, requestedAt: number): Quote {
   const packaging = getPackaging(shipment.packagingId);
@@ -131,8 +141,11 @@ export function quoteFor(shipment: Priced, plan: RoutePlan, requestedAt: number)
           if (weekday === 0 || weekday === 6) {
             lines.push(line("weekend_pickup", "weekend_pickup", "road", TARIFF.weekendPickup));
           }
-          if (pickup - requestedAt < TARIFF.express.withinH * HOUR) {
+          const surcharge = leadSurcharge(pickup - requestedAt);
+          if (surcharge === "express") {
             lines.push(line("express", "express", "service", TARIFF.express));
+          } else if (surcharge === "short_notice") {
+            lines.push(line("short_notice", "short_notice", "service", TARIFF.shortNotice));
           }
         }
         break;
@@ -225,7 +238,7 @@ export function rerouteCharge(
   version: number,
 ): PriceChange {
   const requestedAt = new Date(shipment.price?.quotedAt ?? shipment.createdAt).getTime();
-  const fixed = new Set(["night_pickup", "weekend_pickup", "express"]);
+  const fixed = new Set(["night_pickup", "weekend_pickup", "short_notice", "express"]);
   const old = new Map(
     quoteFor(shipment, before, requestedAt).lines.map((item) => [item.key, item]),
   );
