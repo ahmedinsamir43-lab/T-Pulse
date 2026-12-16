@@ -33,7 +33,7 @@ export const ROUTE_STYLE: Record<string, { color: string; dash?: string }> = {
   "hq-fra-nord-stadt": { color: "#9b7bf7", dash: "8 8" },
 };
 
-const RHEIN_MAIN_NODES = new Set(["hq-frankfurt", "fra-ccs", "fra-lcc", "site-ukf"]);
+const RHEIN_MAIN_NODES = new Set(["hq-frankfurt", "fra-ccs", "fra-lcc"]);
 
 /**
  * Netzwerkkarte: Zentrale Frankfurt, Standorte, Flughäfen, Labore, Straßenrouten von der

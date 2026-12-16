@@ -108,8 +108,8 @@ describe("Regeln", () => {
 });
 
 describe("Demodaten", () => {
-  it("beginnen mit vier Preisvereinbarungen und einer offenen Anfrage", () => {
-    expect(app().agreements).toHaveLength(4);
+  it("beginnen mit zwei Preisvereinbarungen und einer offenen Anfrage", () => {
+    expect(app().agreements).toHaveLength(2);
     expect(app().requests).toHaveLength(1);
     expect(app().requests[0]).toMatchObject({
       status: "open",
@@ -122,9 +122,9 @@ describe("Demodaten", () => {
 
   it("kennen jede Relation mit Buchungen und Stand der Vereinbarung", () => {
     const stats = relationStats(STUDIES, app().shipments, app().agreements);
-    expect(stats).toHaveLength(8);
-    expect(stats.filter((item) => item.agreed)).toHaveLength(4);
-    expect(stats.reduce((sum, item) => sum + item.bookings, 0)).toBe(7);
+    expect(stats).toHaveLength(4);
+    expect(stats.filter((item) => item.agreed)).toHaveLength(2);
+    expect(stats.reduce((sum, item) => sum + item.bookings, 0)).toBe(4);
     expect(stats.every((item) => !item.recommended)).toBe(true);
   });
 });
@@ -187,7 +187,7 @@ describe("Anfrage", () => {
     const entry = app().audit.at(-1)!;
     expect(entry).toMatchObject({ action: "request.create", entityId: result.request.id });
     // Kein Datenlogger belegt, keine Sendung entstanden
-    expect(app().shipments).toHaveLength(7);
+    expect(app().shipments).toHaveLength(4);
 
     expect(app().requestTransport(onRequest({ kitNumbers: [] }), "x")).toEqual({
       ok: false,
@@ -201,7 +201,7 @@ describe("Anfrage", () => {
 
   it("lässt die Leitstelle keine Anfrage stellen und fremde Sponsoren nicht für andere", () => {
     expect(app().requestTransport(onRequest(), "x")).toEqual({ ok: false, errors: ["forbidden"] });
-    asSponsor("org-novarelis");
+    asSponsor("org-aurora");
     expect(app().requestTransport(onRequest(), "x")).toEqual({ ok: false, errors: ["forbidden"] });
   });
 
@@ -219,7 +219,7 @@ describe("Anfrage", () => {
     expect(app().requests.find((item) => item.id === id)?.offer?.quote.cost).toBeGreaterThan(0);
 
     const other = visibleRequests(
-      { role: "sponsor", siteOrgId: "org-charite", sponsorOrgId: "org-novarelis" },
+      { role: "sponsor", siteOrgId: "org-charite", sponsorOrgId: "org-aurora" },
       app().requests,
     );
     expect(other).toHaveLength(0);
@@ -317,7 +317,7 @@ describe("Freigabe durch die Leitstelle", () => {
   it("erteilt auf Wunsch mit der Freigabe eine Preisvereinbarung", () => {
     const { id, offer, input } = submitted();
     expect(app().releaseRequest(id, offer.id, offer.quote.total, NOTE, true)).toEqual({ ok: true });
-    expect(app().agreements).toHaveLength(5);
+    expect(app().agreements).toHaveLength(3);
     expect(app().audit.at(-1)).toMatchObject({ action: "agreement.grant" });
     expect(app().audit.at(-2)).toMatchObject({ action: "request.release", entityId: id });
     // Die nächste Buchung dieser Relation braucht keine Anfrage mehr
@@ -340,7 +340,7 @@ describe("Buchung des freigegebenen Angebots", () => {
     const { id, offer } = submitted();
     app().releaseRequest(id, offer.id, offer.quote.total, NOTE, false);
     // Die Leitstelle nimmt das Angebot nicht selbst an: gebucht wird im Namen des Kunden
-    asSponsor("org-novarelis");
+    asSponsor("org-aurora");
     expect(app().acceptRequest(id)).toEqual({ ok: false, errors: ["forbidden"] });
     asSponsor();
     const booked = app().acceptRequest(id);
@@ -398,7 +398,7 @@ describe("Preisvereinbarungen", () => {
     expect(
       app().setAgreement("study-hlx-vac-118", "org-charite", true, "Unbekannte Relation"),
     ).toBe(false);
-    expect(app().agreements).toHaveLength(5);
+    expect(app().agreements).toHaveLength(3);
     asSponsor();
     expect(app().book(onRequest(), "Planmäßig").ok).toBe(true);
     expect(app().setAgreement(...relation, false, "Kunde will es so haben")).toBe(false);

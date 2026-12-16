@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { getNode } from "@/data/network";
 
@@ -15,6 +15,13 @@ import {
 } from "./routing";
 import { localTime, nextWithinWindow, tzOffsetMin, zonedToUtc } from "./time";
 import type { Shipment } from "./types";
+
+vi.mock("@/data/network", async (original) =>
+  (await import("@/test/world")).extendNetwork(await original()),
+);
+vi.mock("@/data/studies", async (original) =>
+  (await import("@/test/world")).extendStudies(await original()),
+);
 
 const NOW = new Date("2026-12-09T20:00:00Z");
 

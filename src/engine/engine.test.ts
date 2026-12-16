@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { HQ_ROUTES } from "@/data/hqRoutes";
 import { LOGGER_DEVICES } from "@/data/equipment";
@@ -22,6 +22,13 @@ import { greatCircle, haversineKm, pathKm } from "./geo";
 import { can, projectShipment, visibleAudit, visibleShipments, visibleStudies } from "./rbac";
 import { sha256Hex } from "./sha256";
 import type { AuditEntry, Session, Shipment } from "./types";
+
+vi.mock("@/data/network", async (original) =>
+  (await import("@/test/world")).extendNetwork(await original()),
+);
+vi.mock("@/data/studies", async (original) =>
+  (await import("@/test/world")).extendStudies(await original()),
+);
 
 const NOW = new Date("2026-12-09T10:00:00Z");
 const READY = "2026-12-09T14:00:00.000Z";

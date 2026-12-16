@@ -36,7 +36,7 @@ beforeEach(() => {
 });
 
 describe("Demodaten zum Simulationsbeginn", () => {
-  it("beginnen um 02:00 Uhr Berliner Zeit mit sieben Sendungen", () => {
+  it("beginnen um 02:00 Uhr Berliner Zeit mit vier Sendungen", () => {
     const start = new Date(simMs());
     expect(
       new Intl.DateTimeFormat("de-DE", {
@@ -45,16 +45,13 @@ describe("Demodaten zum Simulationsbeginn", () => {
         minute: "2-digit",
       }).format(start),
     ).toBe("02:00");
-    expect(app().shipments).toHaveLength(7);
+    expect(app().shipments).toHaveLength(4);
     expect(app().simNow).toBe(start.toISOString());
   });
 
   it("zeigen jede Sendung in einer anderen Phase", () => {
-    expect(phase("NVR-IMM-207")).toMatchObject({ phase: "moving" });
-    expect(phase("HLX-CGT-220")).toMatchObject({ phase: "ground", nodeId: "nrt" });
+    expect(phase("HLX-CGT-220")).toMatchObject({ phase: "moving" });
     expect(phase("APT-RSP-055")).toMatchObject({ phase: "delivered", nodeId: "site-rpa" });
-    expect(phase("NVR-INF-409")).toMatchObject({ phase: "moving" });
-    expect(phase("NVR-API-112")).toMatchObject({ phase: "moving" });
     expect(phase("HLX-VAC-118")).toMatchObject({ phase: "ground", nodeId: "gru" });
     expect(phase("HLX-ONC-301")).toMatchObject({ phase: "before_pickup" });
 
@@ -62,15 +59,7 @@ describe("Demodaten zum Simulationsbeginn", () => {
       app()
         .shipments.map((item) => item.status)
         .sort(),
-    ).toEqual([
-      "booked",
-      "delivered",
-      "in_transit",
-      "in_transit",
-      "in_transit",
-      "in_transit",
-      "in_transit",
-    ]);
+    ).toEqual(["booked", "delivered", "in_transit", "in_transit"]);
   });
 
   it("verbinden alle Kontinente, auch ohne Umweg über Europa", () => {
@@ -79,14 +68,12 @@ describe("Demodaten zum Simulationsbeginn", () => {
     expect(app().shipments.map(continents)).toEqual(
       expect.arrayContaining([
         ["BR", "US"],
-        ["ZA", "SG"],
         ["SG", "AU"],
         ["DE", "JP"],
         ["DE", "US"],
-        ["DE", "SG"],
       ]),
     );
-    const viaDubai = planOf(byProtocol("NVR-INF-409"))!;
+    const viaDubai = planOf(byProtocol("HLX-CGT-220"))!;
     expect(viaDubai.steps.some((step) => getNode(step.fromNodeId).iata === "DXB")).toBe(true);
   });
 
@@ -98,7 +85,7 @@ describe("Demodaten zum Simulationsbeginn", () => {
     expect(alerts).toEqual([{ shipment: byProtocol("APT-RSP-055").id, type: "shock" }]);
     expect(verifyChain(app().audit).ok).toBe(true);
     const actions = app().audit.map((entry) => entry.action);
-    expect(actions.filter((action) => action === "shipment.pickup")).toHaveLength(6);
+    expect(actions.filter((action) => action === "shipment.pickup")).toHaveLength(3);
     expect(actions.filter((action) => action === "shipment.deliver")).toHaveLength(1);
     // Der Audit Trail liegt in zeitlicher Reihenfolge vor
     const times = app().audit.map((entry) => entry.at);
@@ -112,8 +99,8 @@ describe("Simulationslauf", () => {
     const start = simMs();
     jumpToNextEvent();
     expect(simMs()).toBeGreaterThan(start);
-    // Als Nächstes landet der Wirkstoff in New York
-    expect(simMs() - start).toBeLessThan(15 * 60_000);
+    // Als Nächstes wird die Sendung in Berlin abgeholt
+    expect(simMs() - start).toBeLessThan(60 * 60_000);
     jumpBy(60);
     expect(byProtocol("HLX-ONC-301").status).toBe("in_transit");
     expect(app().audit.length).toBeGreaterThan(before);
@@ -192,7 +179,7 @@ describe("Simulationslauf", () => {
     // Hitze auf dem Vorfeld: nur für Sendungen, die gerade am Flughafen stehen
     expect(app().reportDisruption(byProtocol("HLX-VAC-118").id, "tarmac_heat")).toBe(true);
     expect(app().reportDisruption(byProtocol("HLX-VAC-118").id, "tarmac_heat")).toBe(false);
-    expect(app().reportDisruption(byProtocol("NVR-IMM-207").id, "tarmac_heat")).toBe(false);
+    expect(app().reportDisruption(byProtocol("HLX-CGT-220").id, "tarmac_heat")).toBe(false);
     expect(app().reportDisruption(byProtocol("APT-RSP-055").id, "traffic")).toBe(false);
     app().setRole("site");
     expect(app().reportDisruption(byProtocol("HLX-ONC-301").id, "traffic")).toBe(false);
@@ -294,7 +281,7 @@ describe("Preise, Angebote und Buchung", () => {
 
     expect(
       app().book(
-        { ...input(), studyId: "study-nvr-imm-207", originOrgId: "org-ukf" },
+        { ...input(), studyId: "study-apt-rsp-055", originOrgId: "org-depot-sin" },
         "Fremde Studie",
       ),
     ).toEqual({ ok: false, errors: ["forbidden"] });
@@ -449,7 +436,7 @@ describe("Buchung aus der Handy-App", () => {
   it("lehnt fremde Abgänge, fremde Studien und unbekannte Organisationen ab", () => {
     const forbidden = { ok: false, errors: ["forbidden"] };
     // Ein Zentrum bucht nur eigene Abgänge
-    expect(app().bookRemote(order({ actor: { role: "site", orgId: "org-ukf" } }))).toEqual(
+    expect(app().bookRemote(order({ actor: { role: "site", orgId: "org-hcsp" } }))).toEqual(
       forbidden,
     );
     // Ein Sponsor bucht nur für eigene Studien

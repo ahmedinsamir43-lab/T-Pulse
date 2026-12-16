@@ -733,7 +733,7 @@ export const en: Record<keyof typeof de, string> = {
   "track.invalid":
     "This is not a valid booking number. It has the form CC-YYYY-NNNNN, for example CC-2026-00003.",
   "track.whereToFind": "The booking number is shown in the booking confirmation.",
-  "track.demoHint": "Demo: the sample tours have the numbers CC-2026-00001 to CC-2026-00007.",
+  "track.demoHint": "Demo: the sample tours have the numbers CC-2026-00001 to CC-2026-00004.",
   "track.loading": "Loading tour …",
   "track.notFoundTitle": "No tour found with the number {number}",
   "track.notFoundText":

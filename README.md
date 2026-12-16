@@ -33,7 +33,7 @@ manipulationserkennbarer Audit Trail.
 ## Vorführung in zehn Minuten
 
 Vor dem Termin einmal „Demo zurücksetzen“ (rechts in der Simulationsleiste) wählen; dann beginnt
-die Vorführung mit sieben Sendungen in unterschiedlichen Phasen.
+die Vorführung mit vier Sendungen zweier Kunden in unterschiedlichen Phasen.
 
 1. **Control Tower** – Kennzahlen, Sendungsliste und Weltkarte. In der Karte auf „Rhein-Main“
    umschalten: Zentrale Frankfurt mit vier Straßenrouten zum Flughafen.
@@ -48,23 +48,23 @@ die Vorführung mit sieben Sendungen in unterschiedlichen Phasen.
    (die Freigabe ist gesperrt), dann wieder den Tarifpreis eintragen, Begründung eingeben, „Preisvereinbarung
    für diese Relation erteilen“ ankreuzen und freigeben. Zurück als Sponsor: Das Angebot steht unter
    „Meine Anfragen“ und wird dort gebucht; die Relation ist ab jetzt sofort mit Preis buchbar.
-5. **Störfall** – Sendung `CC-2026-00007` (Berlin → Boston) öffnen, unter „Störungen“ die
+5. **Störfall** – Sendung `CC-2026-00004` (Berlin → Boston) öffnen, unter „Störungen“ die
    „Zollbeschau am Zielflughafen (+24 h)“ melden. Die Prognose verschiebt sich um einen Tag, die
    Engine empfiehlt Re-Icing am Zielflughafen (+140 €): „Option übernehmen“, Begründung eingeben,
    „Umplanung bestätigen“. Jede Option nennt den Preis für den Kunden, den eigenen Einstand und
    den Deckungsbeitrag danach.
 6. **Kalkulation** – „Kalkulation“ öffnen: Auftragswert, Einstand und Deckungsbeitrag aller
    Sendungen, die Umplanung aus Schritt 5 als Mehrbetrag. Den Ziel-Deckungsbeitrag von 30 auf 33 %
-   setzen und „Übernehmen“: Drei Sendungen liegen nun unter dem Ziel, jeweils mit Zielpreis. Im
+   setzen und „Übernehmen“: Zwei Sendungen liegen nun unter dem Ziel, jeweils mit Zielpreis. Im
    Transportkalkulator eine Kette aufklappen; unter jeder Position steht ihr Rechenweg.
 7. **Live-Simulation** – in der Simulationsleiste „Start“ und „10×“. Die Uhr hält bei jeder neuen
    Warnung an; die Leitstelle quittiert mit Bewertung („Quittieren“).
-8. **GDP-Bericht** – Sendung `CC-2026-00003` (zugestellt) öffnen, „GDP-Bericht öffnen“, „Drucken /
+8. **GDP-Bericht** – Sendung `CC-2026-00002` (zugestellt) öffnen, „GDP-Bericht öffnen“, „Drucken /
    als PDF speichern“. Als Sponsor (Organisation „Aurora Pacific Therapeutics“) freigeben oder
    sperren.
 9. **Audit Trail** – jede Handlung mit Zeit, Rolle und Begründung; „Kette prüfen“ belegt, dass
    nichts nachträglich geändert wurde; Export als CSV oder JSON.
-10. **Handy-App** – auf dem Handy `…/mobil` öffnen, `CC-2026-00005` eingeben und die Tour live
+10. **Handy-App** – auf dem Handy `…/mobil` öffnen, `CC-2026-00001` eingeben und die Tour live
     verfolgen; unter „Buchen“ eine Tour mit Preis buchen, die sofort in der Leitstelle erscheint.
 
 ## Start
@@ -157,8 +157,10 @@ Abflugzeiten erfunden. Eine vollautomatische Flugumbuchung wird bewusst nicht si
   Sendung liegt.
 - **Kundensicht** – Sponsor und Studienzentrum verfolgen ihre Sendungen live und nur lesend; ein
   Zentrum sieht seine Abgänge und, als Empfänger von Prüfpräparaten, seine Zugänge.
-- **Weltweite Relationen** – sieben Demosendungen in unterschiedlichen Phasen, darunter São Paulo →
-  Miami (ohne Europa), Johannesburg → Singapur über Dubai, Singapur → Sydney und Frankfurt → Tokio.
+- **Weltweite Relationen** – vier Demosendungen in unterschiedlichen Phasen: Frankfurt → Tokio
+  über Dubai (im Flug), Singapur → Sydney (zugestellt), São Paulo → Miami (ohne Europa, in der
+  Exportabfertigung) und Berlin → Boston (vor der Abholung). Der Demobestand ist bewusst klein:
+  zwei Kunden, vier Studien, vier Relationen.
 
 Messwerte sind simuliert (vereinfachtes Wärmemodell), keine Daten realer Geräte.
 

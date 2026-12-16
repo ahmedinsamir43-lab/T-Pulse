@@ -2,7 +2,7 @@
  * Live-Simulation: Fortschritt, Telemetrie, Warnungen und zeitabhängige Umplanung.
  * Bezugszeit ist ein fester Tag, damit Flugplan und Zeitzonen reproduzierbar sind.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { getNode } from "@/data/network";
 import { STUDIES } from "@/data/studies";
@@ -16,6 +16,13 @@ import { planInitial, planOf, proposeOptions } from "./routing";
 import { advance, clearable } from "./simulation";
 import { RECONNECT_MIN, simulateLogger, telemetryAt } from "./telemetry";
 import type { PlanStep, RoutePlan, Session, Shipment } from "./types";
+
+vi.mock("@/data/network", async (original) =>
+  (await import("@/test/world")).extendNetwork(await original()),
+);
+vi.mock("@/data/studies", async (original) =>
+  (await import("@/test/world")).extendStudies(await original()),
+);
 
 const T0 = new Date("2026-12-10T01:00:00Z").getTime();
 const H = 3600_000;

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { TARIFF } from "@/data/tariff";
 
@@ -8,6 +8,13 @@ import { findOffer, MAX_OFFERS, offersFor, proposalCharge, QUOTE_STEP_MS } from 
 import { currentTotal, leadSurcharge, quoteFor, withoutCost } from "./pricing";
 import { planInitial, planOf, proposeOptions } from "./routing";
 import type { Offer, Quote, Shipment } from "./types";
+
+vi.mock("@/data/network", async (original) =>
+  (await import("@/test/world")).extendNetwork(await original()),
+);
+vi.mock("@/data/studies", async (original) =>
+  (await import("@/test/world")).extendStudies(await original()),
+);
 
 const NOW = new Date("2026-12-09T20:00:00Z");
 const READY = "2026-12-10T12:00:00Z";

@@ -741,7 +741,7 @@ export const de = {
   "track.invalid":
     "Das ist keine gültige Buchungsnummer. Sie hat die Form CC-JJJJ-NNNNN, zum Beispiel CC-2026-00003.",
   "track.whereToFind": "Die Buchungsnummer steht in der Buchungsbestätigung.",
-  "track.demoHint": "Demo: Die Beispieltouren tragen die Nummern CC-2026-00001 bis CC-2026-00007.",
+  "track.demoHint": "Demo: Die Beispieltouren tragen die Nummern CC-2026-00001 bis CC-2026-00004.",
   "track.loading": "Tour wird geladen …",
   "track.notFoundTitle": "Keine Tour mit der Nummer {number} gefunden",
   "track.notFoundText":
