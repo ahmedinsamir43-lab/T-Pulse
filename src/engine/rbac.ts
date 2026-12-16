@@ -23,6 +23,7 @@ export type Permission =
   | "price.view"
   | "cost.view"
   | "request.release"
+  | "booking.confirm"
   | "agreement.manage"
   | "patient.view"
   | "network.view_all"
@@ -49,6 +50,8 @@ const MATRIX: Record<Role, readonly Permission[]> = {
     "cost.view",
     // Die Leitstelle kalkuliert Anfragen, gibt Angebote frei und pflegt Preisvereinbarungen
     "request.release",
+    // Buchungen ohne Preisvereinbarung starten erst nach ihrer Bestätigung
+    "booking.confirm",
     "agreement.manage",
     "disruption.report",
     "route.reroute",

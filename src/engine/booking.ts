@@ -60,7 +60,7 @@ export interface Prefill {
   device?: LoggerDevice;
 }
 
-const OPEN_STATUSES = new Set<Shipment["status"]>(["booked", "in_transit"]);
+const OPEN_STATUSES = new Set<Shipment["status"]>(["unconfirmed", "booked", "in_transit"]);
 
 /** Erstes Gerät des Typs, das keiner offenen Sendung zugewiesen ist. */
 export function nextFreeDevice(

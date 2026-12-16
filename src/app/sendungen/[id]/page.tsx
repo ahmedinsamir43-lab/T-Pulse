@@ -3,7 +3,9 @@
 import {
   ArrowLeft,
   Ban,
+  Check,
   CircleCheck,
+  ClipboardCheck,
   FileText,
   Lock,
   MapPin,
@@ -51,7 +53,7 @@ import {
   STATUS_TONE,
   tempTone,
 } from "@/lib/labels";
-import { useApp } from "@/store";
+import { type ConfirmError, useApp } from "@/store";
 import { useNow } from "@/store/clock";
 import { useVisibleAudit, useVisibleShipments } from "@/store/selectors";
 
@@ -60,6 +62,8 @@ export default function ShipmentPage() {
   const { t, l, lang } = useT();
   const role = useApp((state) => state.session.role);
   const cancel = useApp((state) => state.cancel);
+  const confirmBooking = useApp((state) => state.confirmBooking);
+  const [confirmError, setConfirmError] = useState<ConfirmError>();
   const shipment = useVisibleShipments().find((item) => item.id === id);
   const audit = useVisibleAudit().filter(
     (entry) => entry.entityType === "shipment" && entry.entityId === id,
@@ -127,6 +131,7 @@ export default function ShipmentPage() {
     shipment.references.iwrsOrderId ?? shipment.references.sapDeliveryNo ?? undefined;
   const reasonValid = reason.trim().length >= 10;
   const open = shipment.status === "booked" || shipment.status === "in_transit";
+  const unconfirmed = shipment.status === "unconfirmed";
   const disrupted = activeDisruptions(shipment).length > 0;
   const alerts = shipment.alerts ?? [];
   const where = plan && place ? whereText(plan, place, now, t, lang) : undefined;
@@ -192,16 +197,70 @@ export default function ShipmentPage() {
             {t("report.openInterim")}
           </Link>
         )}
-        {can(role, "shipment.cancel") && shipment.status === "booked" && !cancelling && (
-          <Button
-            variant="danger"
-            icon={<Ban className="h-4 w-4" aria-hidden />}
-            onClick={() => setCancelling(true)}
-          >
-            {t("detail.cancel")}
-          </Button>
-        )}
+        {can(role, "shipment.cancel") &&
+          (shipment.status === "booked" || unconfirmed) &&
+          !cancelling && (
+            <Button
+              variant="danger"
+              icon={<Ban className="h-4 w-4" aria-hidden />}
+              onClick={() => setCancelling(true)}
+            >
+              {t(unconfirmed ? "confirm.decline" : "detail.cancel")}
+            </Button>
+          )}
       </div>
+
+      {unconfirmed && (
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-2xl border border-warn/50 bg-warn-soft px-4 py-3">
+          <div className="flex min-w-0 items-start gap-3">
+            <ClipboardCheck className="mt-0.5 h-5 w-5 shrink-0 text-warn-text" aria-hidden />
+            <div>
+              <p className="text-sm font-semibold text-fg">
+                {t(
+                  can(role, "booking.confirm") ? "confirm.bannerControl" : "confirm.bannerCustomer",
+                )}
+              </p>
+              {plan && (
+                <p className="mt-0.5 text-sm text-fg-muted">
+                  {t("confirm.deadline", {
+                    until: formatDateTime(plan.pickupAt, lang, origin?.tz),
+                  })}
+                </p>
+              )}
+            </div>
+          </div>
+          {can(role, "booking.confirm") && (
+            <Button
+              variant="primary"
+              icon={<Check className="h-4 w-4" aria-hidden />}
+              onClick={() => {
+                const outcome = confirmBooking(shipment.id);
+                setConfirmError(outcome.ok ? undefined : outcome.error);
+              }}
+            >
+              {t("confirm.action")}
+            </Button>
+          )}
+        </div>
+      )}
+      {confirmError && (
+        <p className="text-sm text-bad-text" role="alert">
+          {t(
+            confirmError === "pickup_passed"
+              ? "confirm.error.pickup_passed"
+              : "confirm.error.other",
+          )}
+        </p>
+      )}
+      {shipment.confirmation && (
+        <p className="flex items-center gap-2 text-sm text-fg-muted">
+          <CircleCheck className="h-4 w-4 shrink-0 text-good-text" aria-hidden />
+          {t("confirm.done", {
+            by: shipment.confirmation.confirmedBy,
+            at: formatDateTime(shipment.confirmation.confirmedAt, lang),
+          })}
+        </p>
+      )}
 
       {cancelling && (
         <Card title={t("detail.cancelTitle")} subtitle={t("detail.cancelHint")}>

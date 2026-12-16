@@ -55,6 +55,18 @@ export function directBooking(
   return role === "control" || hasAgreement(agreements, relation);
 }
 
+/**
+ * Muss die Leitstelle die Buchung bestätigen, bevor der Transport startet? Ja, solange für die
+ * Relation keine Preisvereinbarung gilt und nicht die Leitstelle selbst bucht.
+ */
+export function needsConfirmation(
+  role: Role,
+  agreements: readonly PriceAgreement[],
+  relation: Relation,
+): boolean {
+  return !directBooking(role, agreements, relation);
+}
+
 /** Niedrigster Preis, den die Leitstelle zu einer Kalkulation freigeben darf (Zielpreis). */
 export function minReleasePrice(quote: Quote, targetPct: number): number {
   return economics(quote.total, quote.cost ?? 0, targetPct).targetPrice;

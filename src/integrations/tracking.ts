@@ -49,7 +49,15 @@ export interface TrackingResponse {
   ageMs: number;
 }
 
-const STATUSES = ["booked", "in_transit", "delivered", "released", "quarantined", "cancelled"];
+const STATUSES = [
+  "unconfirmed",
+  "booked",
+  "in_transit",
+  "delivered",
+  "released",
+  "quarantined",
+  "cancelled",
+];
 const PHASES = ["before_pickup", "moving", "ground", "waiting", "delivered"];
 const STEP_KINDS = ["road", "export", "flight", "transfer", "reicing", "import"];
 const STAGES = ["first_mile", "main_leg", "last_mile"];

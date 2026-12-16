@@ -13,6 +13,7 @@ import type {
 import type { TKey } from "@/i18n";
 
 export const STATUS_KEY: Record<ShipmentStatus, TKey> = {
+  unconfirmed: "status.unconfirmed",
   booked: "status.booked",
   in_transit: "status.in_transit",
   delivered: "status.delivered",
@@ -22,6 +23,7 @@ export const STATUS_KEY: Record<ShipmentStatus, TKey> = {
 };
 
 export const STATUS_TONE: Record<ShipmentStatus, Tone> = {
+  unconfirmed: "warn",
   booked: "accent",
   in_transit: "cold",
   delivered: "good",
@@ -48,6 +50,8 @@ export const ACTION_KEY: Record<AuditAction, TKey> = {
   "session.role_switch": "action.session.role_switch",
   "shipment.book": "action.shipment.book",
   "shipment.book_api": "action.shipment.book_api",
+  "shipment.confirm": "action.shipment.confirm",
+  "shipment.lapse": "action.shipment.lapse",
   "shipment.cancel": "action.shipment.cancel",
   "logger.assign": "action.logger.assign",
   "route.plan": "action.route.plan",

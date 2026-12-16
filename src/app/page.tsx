@@ -2,6 +2,7 @@
 
 import {
   BellRing,
+  ClipboardCheck,
   ClipboardPlus,
   Cpu,
   Inbox,
@@ -49,6 +50,8 @@ export default function ControlTowerPage() {
     [session, allRequests],
   );
 
+  // Buchungen ohne Preisvereinbarung, die die Leitstelle noch nicht bestätigt hat
+  const unconfirmed = shipments.filter((s) => s.status === "unconfirmed").length;
   const open = shipments.filter((s) => s.status === "booked" || s.status === "in_transit");
   const moving = open.filter((s) => s.status === "in_transit");
   const frozen = moving.filter((s) => s.maxC < 0).length;
@@ -95,7 +98,9 @@ export default function ControlTowerPage() {
   const spend = priced.reduce((sum, s) => sum + (s.price ? currentTotal(s.price).total : 0), 0);
   const devicesInUse = new Set(
     allShipments
-      .filter((s) => s.status === "booked" || s.status === "in_transit")
+      .filter(
+        (s) => s.status === "unconfirmed" || s.status === "booked" || s.status === "in_transit",
+      )
       .map((s) => s.loggerDeviceId),
   ).size;
 
@@ -133,6 +138,25 @@ export default function ControlTowerPage() {
           </span>
         </Link>
       )}
+
+      {unconfirmed > 0 &&
+        (can(role, "booking.confirm") ? (
+          <Link
+            href="/kalkulation#bestaetigung"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-warn/50 bg-warn-soft px-4 py-3 text-sm transition hover:bg-warn-soft/70"
+          >
+            <span className="flex items-center gap-2.5 font-medium text-fg">
+              <ClipboardCheck className="h-4 w-4 shrink-0 text-warn-text" aria-hidden />
+              {t("confirm.notice", { count: unconfirmed })}
+            </span>
+            <span className="font-semibold text-fg">{t("confirm.noticeLink")}</span>
+          </Link>
+        ) : (
+          <p className="flex items-center gap-2.5 rounded-2xl border border-warn/50 bg-warn-soft px-4 py-3 text-sm font-medium text-fg">
+            <ClipboardCheck className="h-4 w-4 shrink-0 text-warn-text" aria-hidden />
+            {t("confirm.noticeCustomer", { count: unconfirmed })}
+          </p>
+        ))}
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
         <Kpi

@@ -237,7 +237,17 @@ Kunden ohne Vereinbarung käme (`price_on_request`) oder unter dem Ziel-Deckungs
 (`below_target`), gleich ob sie vom Bildschirm, aus der Handy-App oder über die Schnittstelle
 kommt. `releaseRequest` verweigert Preise unter dem Zielpreis, `acceptRequest` bucht die
 freigegebene Kette zum freigegebenen Preis, und die Uhr lässt abgelaufene Angebote verfallen. Jeder
-Schritt schreibt einen Audit-Eintrag am Vorgang (`request.*`, `agreement.*`). Die zustandslose
+Schritt schreibt einen Audit-Eintrag am Vorgang (`request.*`, `agreement.*`).
+
+**Bestätigung vor dem Start.** `needsConfirmation` ist die Umkehrung von `directBooking`: Bucht
+ein Kunde ohne Preisvereinbarung, legt `acceptRequest` die Sendung im Status `unconfirmed` an.
+`advance` in `engine/simulation.ts` schreibt solche Sendungen nicht fort, es gibt also keine
+Abholung; erreicht die Uhr den geplanten Abholtermin, verfällt die Buchung (Ereignis `lapse`,
+Status `cancelled`, Audit `shipment.lapse`). `confirmBooking` (Recht `booking.confirm`, nur
+Leitstelle) setzt den Status auf `booked`, vermerkt `confirmation` an der Sendung und schreibt
+`shipment.confirm`; nach dem Abholtermin lehnt es mit `pickup_passed` ab. Der Datenlogger gilt
+schon während des Wartens als vergeben. Gilt beim Buchen eine Preisvereinbarung, auch eine mit
+der Freigabe erteilte, entsteht die Sendung direkt als `booked`. Die zustandslose
 Preisauskunft `POST /api/v1/quotes` kennt den Store nicht und nennt weiter Tarifpreise.
 
 **Angebote.** `engine/offers.ts` bepreist alle Ketten, die die Routing-Engine für die Anfrage

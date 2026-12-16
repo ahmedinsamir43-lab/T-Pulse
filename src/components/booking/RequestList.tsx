@@ -75,6 +75,10 @@ export function RequestList() {
 function RequestItem({ request }: { request: TransportRequest }) {
   const { t, lang } = useT();
   const accept = useApp((state) => state.acceptRequest);
+  // Ohne Preisvereinbarung wartet die Buchung auf die Bestätigung der Leitstelle
+  const awaiting = useApp((state) =>
+    state.shipments.some((item) => item.id === request.shipmentId && item.status === "unconfirmed"),
+  );
   const decline = useApp((state) => state.declineRequest);
   const [declining, setDeclining] = useState(false);
   const [reason, setReason] = useState("");
@@ -222,8 +226,8 @@ function RequestItem({ request }: { request: TransportRequest }) {
       )}
 
       {request.status === "booked" && request.shipmentId && (
-        <p className="mt-3 text-sm text-good-text">
-          {t("request.booked", { id: request.shipmentId })}{" "}
+        <p className={`mt-3 text-sm ${awaiting ? "text-warn-text" : "text-good-text"}`}>
+          {t(awaiting ? "request.bookedPending" : "request.booked", { id: request.shipmentId })}{" "}
           <Link href={`/sendungen/${request.shipmentId}`} className="font-semibold underline">
             {t("booking.successLink")}
           </Link>

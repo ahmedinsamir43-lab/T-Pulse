@@ -383,7 +383,15 @@ export const OPENAPI = {
           bookingNumber: { type: "string", example: "CC-2026-00003" },
           status: {
             type: "string",
-            enum: ["booked", "in_transit", "delivered", "released", "quarantined", "cancelled"],
+            enum: [
+              "unconfirmed",
+              "booked",
+              "in_transit",
+              "delivered",
+              "released",
+              "quarantined",
+              "cancelled",
+            ],
           },
           asOf: { type: "string", format: "date-time" },
           origin: { $ref: "#/components/schemas/TrackingPlace" },

@@ -42,6 +42,7 @@ export const de = {
   "shipments.col.status": "Status",
   "shipments.holdTime": "Haltezeit {hours} h",
   "shipments.pseudonymized": "Pseudonymisiert; der Name bleibt im Studienzentrum.",
+  "status.unconfirmed": "Wartet auf Bestätigung",
   "status.booked": "Gebucht",
   "status.in_transit": "Unterwegs",
   "status.delivered": "Zugestellt",
@@ -258,6 +259,8 @@ export const de = {
   "action.session.role_switch": "Rolle gewechselt",
   "action.shipment.book": "Sendung gebucht",
   "action.shipment.book_api": "Sendung per Schnittstelle gebucht",
+  "action.shipment.confirm": "Buchung bestätigt",
+  "action.shipment.lapse": "Buchung verfallen",
   "action.shipment.cancel": "Sendung storniert",
   "action.logger.assign": "Datenlogger zugewiesen",
   "action.demo.seed": "Demodaten angelegt",
@@ -926,6 +929,9 @@ export const de = {
   "audit.reason.agreementFromRequest": "Preisvereinbarung mit der Freigabe zu Anfrage {id}",
   "audit.reason.requestReleased": "Angebot nach Kalkulation der Leitstelle freigegeben",
   "audit.reason.requestExpired": "Gültigkeit des freigegebenen Angebots abgelaufen",
+  "audit.reason.bookingConfirmed":
+    "Buchung von der Leitstelle bestätigt; der Transport kann starten",
+  "audit.reason.bookingLapsed": "Bis zum Abholtermin nicht bestätigt; die Buchung ist verfallen",
   "audit.reason.requestAccepted": "Buchung des freigegebenen Angebots zu Anfrage {id}",
   "request.step": "3 · Anfrage an die Leitstelle",
   "request.stepHint":
@@ -933,7 +939,7 @@ export const de = {
   "request.infoTitle": "Für diese Relation gibt es noch keine Preisvereinbarung.",
   "request.infoTitleTarget": "Für diesen Termin gibt es kein Angebot zum vereinbarten Tarif.",
   "request.infoText":
-    "Sie senden eine Anfrage, die Leitstelle rechnet die Transportkette durch und gibt ein Angebot frei. Sie sehen den Preis, bevor Sie buchen. Häufig gebuchte Relationen erhalten eine Preisvereinbarung und sind dann sofort mit Preis buchbar.",
+    "Sie senden eine Anfrage, die Leitstelle rechnet die Transportkette durch und gibt ein Angebot frei. Sie sehen den Preis, bevor Sie buchen. Die Leitstelle bestätigt Ihre Buchung, erst danach startet der Transport. Häufig gebuchte Relationen erhalten eine Preisvereinbarung und sind dann sofort mit Preis buchbar.",
   "request.submit": "Anfrage senden",
   "request.mobileHint":
     "Bitte stellen Sie die Anfrage in der Webapp. Das freigegebene Angebot buchen Sie dort unter „Meine Anfragen“.",
@@ -951,6 +957,8 @@ export const de = {
   "request.declineReason": "Begründung der Ablehnung",
   "request.declineConfirm": "Angebot ablehnen",
   "request.booked": "Gebucht als {id}.",
+  "request.bookedPending":
+    "Gebucht als {id}. Die Leitstelle bestätigt die Buchung, erst danach startet der Transport.",
   "request.closedNote": "Begründung: {note}",
   "request.expired": "Das Angebot ist abgelaufen. Bitte stellen Sie eine neue Anfrage.",
   "request.status.open": "In Kalkulation",
@@ -990,6 +998,26 @@ export const de = {
   "request.noticeControlLink": "Zur Kalkulation",
   "request.noticeCustomer": "Freigegebene Angebote warten auf Ihre Buchung: {count}",
   "request.noticeCustomerLink": "Zur Buchung",
+  "confirm.title": "Buchungen zur Bestätigung",
+  "confirm.subtitle":
+    "Buchungen ohne Preisvereinbarung starten erst, wenn Sie sie bestätigt haben. Ohne Bestätigung verfallen sie mit dem Abholtermin.",
+  "confirm.empty": "Keine Buchung wartet auf Bestätigung.",
+  "confirm.customer": "Kunde: {customer}",
+  "confirm.until": "Bestätigen bis {until} (geplante Abholung)",
+  "confirm.action": "Buchung bestätigen",
+  "confirm.decline": "Buchung ablehnen",
+  "confirm.error.pickup_passed": "Der Abholtermin ist verstrichen. Die Buchung ist verfallen.",
+  "confirm.error.other": "Die Buchung ist bereits bearbeitet.",
+  "confirm.bannerControl":
+    "Diese Buchung wartet auf Ihre Bestätigung. Der Transport startet erst danach.",
+  "confirm.bannerCustomer":
+    "Die Buchung wartet auf die Bestätigung der Leitstelle. Der Transport startet erst danach.",
+  "confirm.deadline":
+    "Ohne Bestätigung bis {until} (geplante Abholung) verfällt die Buchung kostenfrei.",
+  "confirm.done": "Buchung bestätigt von {by} am {at}.",
+  "confirm.notice": "Buchungen warten auf Ihre Bestätigung: {count}",
+  "confirm.noticeCustomer": "Buchungen warten auf die Bestätigung der Leitstelle: {count}",
+  "confirm.noticeLink": "Zur Bestätigung",
   "customer.title": "Buchungen je Kunde",
   "customer.subtitle":
     "Wie oft jeder Kunde gebucht hat, auf welchen Relationen und mit welchem Deckungsbeitrag. Der Kunde mit den meisten Buchungen steht oben.",

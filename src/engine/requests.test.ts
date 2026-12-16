@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { STUDIES } from "@/data/studies";
 import { verifyChain } from "@/engine/audit";
 import { useApp } from "@/store";
-import { simMs } from "@/store/clock";
+import { simMs, useSim } from "@/store/clock";
 import { jumpBy } from "@/store/driver";
 
 import { draftShipment, type BookingInput } from "./booking";
@@ -18,6 +18,7 @@ import {
   customerStats,
   directBooking,
   minReleasePrice,
+  needsConfirmation,
   relationStats,
   releasedQuote,
   suggestedPrice,
@@ -404,6 +405,105 @@ describe("Buchung des freigegebenen Angebots", () => {
     asSponsor();
     expect(app().acceptRequest(id)).toEqual({ ok: false, errors: ["offer_unavailable"] });
     expect(verifyChain(app().audit).ok).toBe(true);
+  });
+});
+
+describe("Bestätigung der Buchung", () => {
+  const status = (shipmentId: string) =>
+    app().shipments.find((item) => item.id === shipmentId)!.status;
+  /** Kunde bucht das freigegebene Angebot; zurück in der Rolle Leitstelle. */
+  const accepted = (grant = false) => {
+    const { id, offer } = submitted();
+    app().releaseRequest(id, offer.id, offer.quote.total, NOTE, grant);
+    asSponsor();
+    const booked = app().acceptRequest(id);
+    if (!booked.ok) throw new Error(booked.errors.join(","));
+    app().setRole("control");
+    return { shipmentId: booked.shipment.id, pickup: Date.parse(offer.pickupAt) };
+  };
+  const minutesTo = (time: number) => Math.floor((time - simMs()) / 60_000);
+
+  it("verlangt die Bestätigung nur ohne Preisvereinbarung und nicht von der Leitstelle", () => {
+    const { agreements } = app();
+    expect(needsConfirmation("sponsor", agreements, onRequest())).toBe(true);
+    expect(needsConfirmation("site", agreements, onRequest())).toBe(true);
+    expect(needsConfirmation("sponsor", agreements, agreed())).toBe(false);
+    expect(needsConfirmation("control", agreements, onRequest())).toBe(false);
+  });
+
+  it("lässt den Transport erst nach der Bestätigung der Leitstelle starten", () => {
+    const { shipmentId, pickup } = accepted();
+    expect(status(shipmentId)).toBe("unconfirmed");
+    const booking = app().audit.find(
+      (item) => item.action === "shipment.book" && item.entityId === shipmentId,
+    )!;
+    expect(booking.details.awaitingConfirmation).toBe(true);
+
+    // Der Kunde bestätigt seine Buchung nicht selbst
+    asSponsor();
+    expect(app().confirmBooking(shipmentId)).toEqual({ ok: false, error: "forbidden" });
+    app().setRole("control");
+    jumpBy(minutesTo(pickup) - 5);
+    expect(status(shipmentId)).toBe("unconfirmed");
+
+    expect(app().confirmBooking(shipmentId)).toEqual({ ok: true });
+    const confirmed = app().shipments.find((item) => item.id === shipmentId)!;
+    expect(confirmed.status).toBe("booked");
+    expect(confirmed.confirmation?.confirmedBy).toContain("Control Tower");
+    expect(app().audit.at(-1)).toMatchObject({ action: "shipment.confirm", entityId: shipmentId });
+    expect(app().confirmBooking(shipmentId)).toEqual({ ok: false, error: "not_pending" });
+
+    jumpBy(10);
+    expect(status(shipmentId)).toBe("in_transit");
+    expect(verifyChain(app().audit).ok).toBe(true);
+  });
+
+  it("lässt die Buchung ohne Bestätigung mit dem Abholtermin verfallen", () => {
+    const { shipmentId, pickup } = accepted();
+    const logger = app().shipments.find((item) => item.id === shipmentId)!.loggerDeviceId;
+    jumpBy(minutesTo(pickup) + 5);
+    const lapsed = app().shipments.find((item) => item.id === shipmentId)!;
+    expect(lapsed.status).toBe("cancelled");
+    expect(lapsed.pickedUpAt).toBeUndefined();
+    expect(lapsed.cancelReason).toBeTruthy();
+    expect(
+      app().audit.some((item) => item.action === "shipment.lapse" && item.entityId === shipmentId),
+    ).toBe(true);
+    expect(app().confirmBooking(shipmentId)).toEqual({ ok: false, error: "not_pending" });
+    // Der Datenlogger ist wieder frei
+    const next = app().book(agreed(), "Planmäßiger Versand");
+    expect(next.ok && next.shipment.loggerDeviceId).toBe(logger);
+    expect(verifyChain(app().audit).ok).toBe(true);
+  });
+
+  it("bestätigt nicht mehr, sobald der Abholtermin verstrichen ist", () => {
+    const { shipmentId, pickup } = accepted();
+    // Die Uhr steht bereits hinter dem Termin, die Sendungen sind noch nicht fortgeschrieben
+    useSim.setState({ now: pickup + 1_000 });
+    expect(app().confirmBooking(shipmentId)).toEqual({ ok: false, error: "pickup_passed" });
+    expect(status(shipmentId)).toBe("cancelled");
+  });
+
+  it("lässt die Leitstelle eine unbestätigte Buchung mit Begründung ablehnen", () => {
+    const { shipmentId } = accepted();
+    expect(app().cancel(shipmentId, "")).toBe(false);
+    expect(app().cancel(shipmentId, "Frachtraum auf dem Flug nicht mehr verfügbar")).toBe(true);
+    expect(status(shipmentId)).toBe("cancelled");
+    expect(app().confirmBooking(shipmentId)).toEqual({ ok: false, error: "not_pending" });
+  });
+
+  it("bucht mit Preisvereinbarung ohne Bestätigung", () => {
+    // Mit der Freigabe erteilt: schon diese Buchung startet ohne weitere Bestätigung
+    expect(status(accepted(true).shipmentId)).toBe("booked");
+    asSponsor();
+    const direct = app().book(agreed(), "Planmäßiger Versand");
+    expect(direct.ok && direct.shipment.status).toBe("booked");
+    app().setRole("control");
+    const own = app().book(
+      onRequest({ kitNumbers: ["KIT-118-09005"] }),
+      "Buchung durch die Leitstelle",
+    );
+    expect(own.ok && own.shipment.status).toBe("booked");
   });
 });
 

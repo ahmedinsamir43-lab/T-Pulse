@@ -37,6 +37,7 @@ import { actorLabel, can, projectShipment } from "@/engine/rbac";
 import {
   createRequest,
   directBooking,
+  needsConfirmation,
   hasAgreement,
   isExpired,
   minReleasePrice,
@@ -80,6 +81,9 @@ export type RequestResult =
 
 export type ReleaseError = "forbidden" | "not_open" | "offer_unavailable" | "below_target";
 export type ReleaseResult = { ok: true } | { ok: false; error: ReleaseError };
+
+export type ConfirmError = "forbidden" | "not_pending" | "pickup_passed";
+export type ConfirmResult = { ok: true } | { ok: false; error: ConfirmError };
 
 /** Mindestlänge einer Begründung, wie bei allen Entscheidungen der Leitstelle. */
 const MIN_NOTE = 10;
@@ -133,6 +137,8 @@ interface Actions {
   bookFromApi: (ack: BookingAck) => BookResult;
   /** Bucht einen Auftrag aus der Handy-App im Namen des dort gewählten Kunden. */
   bookRemote: (order: MobileOrder) => MobileOrderResult;
+  /** Bestätigung einer Buchung ohne Preisvereinbarung; erst danach startet der Transport. */
+  confirmBooking: (shipmentId: string) => ConfirmResult;
   cancel: (shipmentId: string, reason: string) => boolean;
   /** Meldet eine Störung; die Kette wird daraufhin neu bewertet. */
   reportDisruption: (shipmentId: string, preset: DisruptionPreset) => boolean;
@@ -257,7 +263,14 @@ function eventEntries(audit: AuditEntry[], events: readonly SimEvent[], lang: La
       entityType: "shipment" as const,
       entityId: event.shipment.id,
     };
-    if (event.kind === "pickup") {
+    if (event.kind === "lapse") {
+      next = appendAudit(next, {
+        ...base,
+        action: "shipment.lapse",
+        reason: t("audit.reason.bookingLapsed"),
+        details: { pickupAt: event.at, logger: event.shipment.loggerDeviceId },
+      });
+    } else if (event.kind === "pickup") {
       next = appendAudit(next, {
         ...base,
         action: "shipment.pickup",
@@ -498,6 +511,7 @@ function bookingDetails(shipment: Shipment): AuditEntry["details"] {
       shipment.references.requestId ??
       shipment.references.bookingRef ??
       null,
+    ...(shipment.status === "unconfirmed" ? { awaitingConfirmation: true } : {}),
   };
 }
 
@@ -523,13 +537,16 @@ export const useApp = create<AppState>()(
         actor: string,
         reason: string,
         released?: ReleasedOffer,
+        /** Die Buchung wartet auf die Bestätigung der Leitstelle */
+        unconfirmed = false,
       ): BookResult => {
         const now = simDate();
         try {
           const created = createShipment(input, get().shipments, now, role);
-          const shipment = released
+          const planned = released
             ? withReleased(created, released, now)
             : withRoute(created, now, input.offerId);
+          const shipment: Shipment = unconfirmed ? { ...planned, status: "unconfirmed" } : planned;
           let audit = appendAudit(get().audit, {
             at: now.toISOString(),
             actorRole: role,
@@ -849,6 +866,7 @@ export const useApp = create<AppState>()(
             actorLabel(session),
             t("audit.reason.requestAccepted", { id: request.id }),
             request.offer,
+            needsConfirmation(session.role, get().agreements, request),
           );
           if (outcome.ok) {
             set({
@@ -1019,10 +1037,46 @@ export const useApp = create<AppState>()(
           );
         },
 
+        confirmBooking: (shipmentId) => {
+          const { session, shipments } = get();
+          if (!can(session.role, "booking.confirm")) return { ok: false, error: "forbidden" };
+          const shipment = shipments.find((item) => item.id === shipmentId);
+          if (shipment?.status !== "unconfirmed") return { ok: false, error: "not_pending" };
+          const now = simDate();
+          const pickupAt = shipment.route?.pickupAt;
+          if (pickupAt && now.getTime() >= new Date(pickupAt).getTime()) {
+            // Der Abholtermin ist verstrichen: die Buchung verfällt mit dem nächsten Fortschreiben
+            get().advanceTo(now.getTime());
+            return { ok: false, error: "pickup_passed" };
+          }
+          const confirmation = { confirmedAt: now.toISOString(), confirmedBy: actorLabel(session) };
+          commit({
+            shipments: shipments.map((item) =>
+              item.id === shipmentId ? { ...item, status: "booked" as const, confirmation } : item,
+            ),
+            audit: log({
+              at: confirmation.confirmedAt,
+              actorRole: session.role,
+              actor: confirmation.confirmedBy,
+              action: "shipment.confirm",
+              entityType: "shipment",
+              entityId: shipmentId,
+              reason: t("audit.reason.bookingConfirmed"),
+              details: {
+                pickupAt: pickupAt ?? null,
+                request: shipment.references.requestId ?? null,
+                total: shipment.price ? currentTotal(shipment.price).total : null,
+              },
+            }),
+          });
+          return { ok: true };
+        },
+
         cancel: (shipmentId, reason) => {
           const { session, shipments } = get();
           const shipment = shipments.find((item) => item.id === shipmentId);
-          if (!shipment || shipment.status !== "booked" || !reason.trim()) return false;
+          if (!shipment || !reason.trim()) return false;
+          if (shipment.status !== "booked" && shipment.status !== "unconfirmed") return false;
           if (!can(session.role, "shipment.cancel")) return false;
           commit({
             shipments: shipments.map((item) =>
@@ -1210,8 +1264,21 @@ export const useApp = create<AppState>()(
           }
           const result = advance(shipments, now);
           if (!result.changed && result.events.length === 0 && lapsed.length === 0) return [];
+          // Unbestätigt verfallene Buchungen tragen den Grund wie eine Stornierung
+          const dropped = new Set(
+            result.events
+              .filter((event) => event.kind === "lapse")
+              .map((event) => event.shipment.id),
+          );
           set({
-            shipments: result.shipments,
+            shipments:
+              dropped.size === 0
+                ? result.shipments
+                : result.shipments.map((item) =>
+                    dropped.has(item.id)
+                      ? { ...item, cancelReason: translate(lang, "audit.reason.bookingLapsed") }
+                      : item,
+                  ),
             requests:
               lapsed.length === 0
                 ? requests

@@ -6,6 +6,7 @@ import { useMemo } from "react";
 import { AgreementTable } from "@/components/costing/AgreementTable";
 import { CustomerTable } from "@/components/costing/CustomerTable";
 import { Calculator } from "@/components/costing/Calculator";
+import { ConfirmationList } from "@/components/costing/ConfirmationList";
 import { CostStructure } from "@/components/costing/CostStructure";
 import { EconomicsTable } from "@/components/costing/EconomicsTable";
 import { RequestInbox } from "@/components/costing/RequestInbox";
@@ -35,6 +36,7 @@ export default function CostingPage() {
   const openRequests = useApp(
     (state) => state.requests.filter((item) => item.status === "open").length,
   );
+  const unconfirmed = shipments.filter((item) => item.status === "unconfirmed").length;
   const portfolio = useMemo(() => portfolioEconomics(shipments, targetPct), [shipments, targetPct]);
   const share = (value: number) => formatNumber(value, lang, 1);
 
@@ -123,6 +125,19 @@ export default function CostingPage() {
       >
         <RequestInbox targetPct={targetPct} />
       </Card>
+
+      {/* Nur sichtbar, solange eine Buchung wartet: so bleibt die Seite überschaubar */}
+      {unconfirmed > 0 && (
+        <div id="bestaetigung" className="scroll-mt-48">
+          <Card
+            title={t("confirm.title")}
+            subtitle={t("confirm.subtitle")}
+            actions={<Pill tone="warn">{t("request.openCount", { count: unconfirmed })}</Pill>}
+          >
+            <ConfirmationList shipments={shipments} targetPct={targetPct} />
+          </Card>
+        </div>
+      )}
 
       <Card
         title={t("costing.shipments.title")}
