@@ -6,10 +6,10 @@ import { useMemo } from "react";
 import { AgreementTable } from "@/components/costing/AgreementTable";
 import { CustomerTable } from "@/components/costing/CustomerTable";
 import { Calculator } from "@/components/costing/Calculator";
-import { ConfirmationList } from "@/components/costing/ConfirmationList";
 import { CostStructure } from "@/components/costing/CostStructure";
 import { EconomicsTable } from "@/components/costing/EconomicsTable";
 import { RequestInbox } from "@/components/costing/RequestInbox";
+import { StartList } from "@/components/costing/StartList";
 import { TargetControl } from "@/components/costing/TargetControl";
 import { TariffTable } from "@/components/costing/TariffTable";
 import { Card } from "@/components/ui/Card";
@@ -126,18 +126,20 @@ export default function CostingPage() {
         <RequestInbox targetPct={targetPct} />
       </Card>
 
-      {/* Nur sichtbar, solange eine Buchung wartet: so bleibt die Seite überschaubar */}
-      {unconfirmed > 0 && (
-        <div id="bestaetigung" className="scroll-mt-48">
-          <Card
-            title={t("confirm.title")}
-            subtitle={t("confirm.subtitle")}
-            actions={<Pill tone="warn">{t("request.openCount", { count: unconfirmed })}</Pill>}
-          >
-            <ConfirmationList shipments={shipments} targetPct={targetPct} />
-          </Card>
-        </div>
-      )}
+      {/* Nach Freigabe und Bestätigung bleibt der Auftrag hier sichtbar, bis er abgeholt ist */}
+      <div id="bestaetigung" className="scroll-mt-48">
+        <Card
+          title={t("start.title")}
+          subtitle={t("start.subtitle")}
+          actions={
+            unconfirmed > 0 && (
+              <Pill tone="warn">{t("start.toConfirm", { count: unconfirmed })}</Pill>
+            )
+          }
+        >
+          <StartList shipments={shipments} targetPct={targetPct} />
+        </Card>
+      </div>
 
       <Card
         title={t("costing.shipments.title")}

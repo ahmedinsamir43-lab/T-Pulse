@@ -50,7 +50,8 @@ die Vorführung mit vier Sendungen zweier Kunden in unterschiedlichen Phasen.
    (die Freigabe ist gesperrt), dann wieder den Tarifpreis eintragen und freigeben. Zurück als
    Sponsor: Das Angebot steht unter „Meine Anfragen“ und wird dort gebucht. Die Sendung steht auf
    „Wartet auf Bestätigung“ und startet noch nicht. Als Leitstelle unter „Kalkulation“ bei
-   „Buchungen zur Bestätigung“ bestätigen: Jetzt ist die Sendung gebucht. In der Tabelle
+   „Aufträge bis zum Start“ bestätigen: Jetzt ist die Sendung gebucht und bleibt dort mit dem
+   Zähler bis zur Abholung stehen. In der Tabelle
    „Preisvereinbarungen“ lässt sich die Relation danach freischalten; sie ist dann sofort mit
    Preis und ohne Bestätigung buchbar.
 5. **Störfall** – Sendung `CC-2026-00004` (Berlin → Boston) öffnen, unter „Störungen“ die
@@ -248,10 +249,14 @@ gehören Anmeldung, eine Datenbank und ein nicht erratbarer Tracking-Code dazu (
   Tarif ab, steht die Differenz als Position „Preisanpassung der Leitstelle“ in der Kalkulation.
 - **Bestätigung vor dem Start** – Solange für die Relation keine Preisvereinbarung gilt, steht die
   Buchung des Kunden auf „Wartet auf Bestätigung“: Abholung und Transport starten erst, wenn die
-  Leitstelle sie bestätigt hat (Seite „Kalkulation“, Karte „Buchungen zur Bestätigung“, oder in
+  Leitstelle sie bestätigt hat (Seite „Kalkulation“, Karte „Aufträge bis zum Start“, oder in
   der Sendung). Die Leitstelle kann die Buchung stattdessen mit Begründung ablehnen. Ohne
   Bestätigung bis zur geplanten Abholung verfällt die Buchung kostenfrei, der Datenlogger wird
   wieder frei. Mit Preisvereinbarung und bei Buchungen der Leitstelle entfällt der Schritt.
+- **Aufträge bis zum Start** – Die Karte auf der Seite „Kalkulation“ führt jeden Auftrag vom
+  freigegebenen Angebot über Buchung und Bestätigung bis zur Abholung. Jede Zeile zeigt den Stand
+  und einen Zähler mit den Stunden und Minuten bis zum Start des Transports. Nach Freigabe oder
+  Bestätigung bleibt der Auftrag dort stehen, bis er abgeholt ist.
 - **Buchungen je Kunde** – Die Seite „Kalkulation“ zeigt je Auftraggeber, wie oft er gebucht hat
   (gesamt und je Relation), dazu Stornos, offene Anfragen, Auftragswert, Deckungsbeitrag und die
   letzte Buchung. Im Posteingang steht dieselbe Zahl an jeder Anfrage, als Grundlage für Preis und

@@ -23,7 +23,7 @@ import { TelemetryCard } from "@/components/live/TelemetryCard";
 import { liveTone, remainingText, whereText } from "@/components/live/where";
 import { RouteMap } from "@/components/map/RouteMap";
 import { stepIdLabel, stepTitle } from "@/components/route/describe";
-import { CONFIRM_ERROR } from "@/components/costing/ConfirmationList";
+import { CONFIRM_ERROR } from "@/components/costing/StartList";
 import { CostCard } from "@/components/price/CostCard";
 import { DispositionCard } from "@/components/report/DispositionCard";
 import { DisruptionPanel } from "@/components/route/DisruptionPanel";
