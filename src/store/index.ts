@@ -78,8 +78,7 @@ export type BookResult =
 export type RequestResult =
   { ok: true; request: TransportRequest } | { ok: false; errors: (BookingError | "forbidden")[] };
 
-export type ReleaseError =
-  "forbidden" | "not_open" | "offer_unavailable" | "below_target" | "note_required";
+export type ReleaseError = "forbidden" | "not_open" | "offer_unavailable" | "below_target";
 export type ReleaseResult = { ok: true } | { ok: false; error: ReleaseError };
 
 /** Mindestlänge einer Begründung, wie bei allen Entscheidungen der Leitstelle. */
@@ -704,11 +703,10 @@ export const useApp = create<AppState>()(
         },
 
         releaseRequest: (requestId, offerId, price, note, grant) => {
-          const { session, requests, agreements, targetMarginPct } = get();
+          const { session, requests, agreements, targetMarginPct, lang } = get();
           if (!can(session.role, "request.release")) return { ok: false, error: "forbidden" };
           const request = requests.find((item) => item.id === requestId);
           if (!request || request.status !== "open") return { ok: false, error: "not_open" };
-          if (note.trim().length < MIN_NOTE) return { ok: false, error: "note_required" };
           const now = simDate();
           const draft = draftShipment(request.studyId, request.originOrgId, request.readyAt, now);
           // Der Vorlauf für Kurzfrist- und Expresszuschlag zählt ab Eingang der Anfrage
@@ -739,7 +737,9 @@ export const useApp = create<AppState>()(
             action: "request.release",
             entityType: "request",
             entityId: request.id,
-            reason: released.note,
+            // Der Hinweis an den Kunden ist freiwillig; ohne ihn steht die Freigabe selbst als
+            // Begründung im Audit Trail, belegt durch Tarifpreis, Angebotspreis und Ziel
+            reason: released.note || translate(lang, "audit.reason.requestReleased"),
             details: {
               offer: offer.id,
               route: routeSummary(draft, offer.itinerary, REICING),

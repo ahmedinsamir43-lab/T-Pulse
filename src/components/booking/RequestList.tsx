@@ -152,7 +152,9 @@ function RequestItem({ request }: { request: TransportRequest }) {
               until: formatDateTime(offer.validUntil, lang),
             })}
           </p>
-          <p className="mt-1 text-xs text-fg-muted">{t("request.note", { note: offer.note })}</p>
+          {offer.note && (
+            <p className="mt-1 text-xs text-fg-muted">{t("request.note", { note: offer.note })}</p>
+          )}
           <details className="mt-2 text-sm">
             <summary className="cursor-pointer select-none text-xs font-semibold text-accent-text">
               {t("offer.breakdown", { count: offer.quote.lines.length })}

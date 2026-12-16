@@ -924,6 +924,7 @@ export const de = {
   "action.agreement.grant": "Preisvereinbarung erteilt",
   "action.agreement.revoke": "Preisvereinbarung widerrufen",
   "audit.reason.agreementFromRequest": "Preisvereinbarung mit der Freigabe zu Anfrage {id}",
+  "audit.reason.requestReleased": "Angebot nach Kalkulation der Leitstelle freigegeben",
   "audit.reason.requestExpired": "Gültigkeit des freigegebenen Angebots abgelaufen",
   "audit.reason.requestAccepted": "Buchung des freigegebenen Angebots zu Anfrage {id}",
   "request.step": "3 · Anfrage an die Leitstelle",
@@ -963,7 +964,6 @@ export const de = {
   "request.error.notOpen": "Die Anfrage ist bereits bearbeitet.",
   "request.error.belowTarget":
     "Der Preis liegt unter dem Zielpreis. Ein Angebot unter dem Ziel-Deckungsbeitrag wird nicht freigegeben.",
-  "request.error.note": "Bitte eine Begründung mit mindestens zehn Zeichen angeben.",
   "request.inbox": "Anfragen der Kunden",
   "request.inboxHint":
     "Kalkulieren, Preis festlegen und freigeben. Freigegeben wird nur, was den Ziel-Deckungsbeitrag von {pct} % erreicht.",
@@ -978,8 +978,9 @@ export const de = {
   "request.calc": "Kalkulation",
   "request.tariffPrice": "Preis laut Tarif",
   "request.offerPrice": "Angebotspreis (netto)",
-  "request.noteLabel": "Begründung und Hinweis an den Kunden",
-  "request.noteHint": "Steht im Audit Trail und am Angebot; mindestens zehn Zeichen.",
+  "request.noteLabel": "Hinweis an den Kunden (freiwillig)",
+  "request.noteHint":
+    "Für die Freigabe nicht nötig. Nur eine Ablehnung braucht eine Begründung mit mindestens zehn Zeichen.",
   "request.grant": "Preisvereinbarung für diese Relation erteilen",
   "request.grantHint":
     "Der Kunde sieht die Tarifpreise künftig sofort und bucht ohne Rückfrage, solange das Ziel erreicht ist.",
