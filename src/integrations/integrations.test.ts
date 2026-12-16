@@ -54,7 +54,7 @@ describe("Buchungsschnittstelle", () => {
       {
         ...order,
         sourceSystem: "SAP",
-        protocol: "NVR-API-112",
+        protocol: "HLX-CGT-220",
         originCode: "DE-DEPOT-01",
         subjectId: undefined,
       },
@@ -72,7 +72,7 @@ describe("Buchungsschnittstelle", () => {
       {
         ...order,
         protocol: "X",
-        originCode: "DE-014",
+        originCode: "BR-031",
         subjectId: "",
         kitNumbers: [],
         readyAt: "gestern",

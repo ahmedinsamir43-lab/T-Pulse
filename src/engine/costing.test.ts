@@ -79,7 +79,7 @@ describe("Rechenweg der Preispositionen", () => {
 
   it("nennt bei Luftfracht die Flugstrecke und den Satz ihrer Entfernungsstufe", () => {
     const air = lines().filter((line) => line.code === "air");
-    expect(air.length).toBeGreaterThan(6);
+    expect(air.length).toBeGreaterThan(4);
     for (const line of air) {
       const km = line.basis?.distanceKm ?? -1;
       const band = TARIFF.air.bands.find((item) => km <= item.maxKm)!;
@@ -89,7 +89,7 @@ describe("Rechenweg der Preispositionen", () => {
 
   it("rechnet den Straßentransport als Grundbetrag plus Kilometer", () => {
     const road = lines().filter((line) => line.group === "road" && line.basis?.kind === "distance");
-    expect(road.length).toBeGreaterThan(10);
+    expect(road.length).toBeGreaterThan(6);
     for (const line of road) {
       expect(line.basis).toMatchObject({ base: TARIFF.road.base, rate: TARIFF.road.perKm });
       close(line.cost ?? 0, line.amount * TARIFF.road.costShare);
@@ -129,7 +129,7 @@ describe("Wirtschaftlichkeit der Sendungen", () => {
 
   it("summiert das Gesamtbild aus den Sendungen und zählt Stornos nicht mit", () => {
     const all = portfolioEconomics(app().shipments, 25);
-    expect(all.rows).toHaveLength(7);
+    expect(all.rows).toHaveLength(4);
     close(
       all.rows.reduce((sum, row) => sum + row.revenue, 0),
       all.revenue,
@@ -147,7 +147,7 @@ describe("Wirtschaftlichkeit der Sendungen", () => {
     expect(app().cancel(booked.id, "Storno zur Prüfung der Auswertung")).toBe(true);
     const after = portfolioEconomics(app().shipments, 25);
     expect(after.cancelled).toBe(1);
-    expect(after.rows).toHaveLength(6);
+    expect(after.rows).toHaveLength(3);
     close(after.revenue, all.revenue - shipmentEconomics(booked, 25)!.revenue);
   });
 
@@ -155,7 +155,7 @@ describe("Wirtschaftlichkeit der Sendungen", () => {
     const low = portfolioEconomics(app().shipments, 0);
     const high = portfolioEconomics(app().shipments, 60);
     expect(low.belowTarget).toBe(0);
-    expect(high.belowTarget).toBe(7);
+    expect(high.belowTarget).toBe(4);
   });
 
   it("führt Mehrkosten einer Umplanung getrennt vom gebuchten Stand", () => {

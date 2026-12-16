@@ -320,8 +320,6 @@ function simStart(current: Date): Date {
 /** Relationen, die zum Start eine Preisvereinbarung haben (häufig gebuchte Touren). */
 const SEED_AGREEMENTS: Pick<PriceAgreement, "studyId" | "originOrgId">[] = [
   { studyId: "study-hlx-onc-301", originOrgId: "org-charite" },
-  { studyId: "study-nvr-imm-207", originOrgId: "org-ukf" },
-  { studyId: "study-nvr-api-112", originOrgId: "org-hq" },
   { studyId: "study-apt-rsp-055", originOrgId: "org-depot-sin" },
 ];
 
@@ -354,28 +352,11 @@ function seed(
   let shipments: Shipment[] = [];
 
   // Zum Start liegt jede Demosendung in einer anderen Phase der Kette:
-  //   Frankfurt → Singapur      Trockeneis, im Langstreckenflug (Logger im Flugmodus)
-  //   Frankfurt → Tokio         Prüfpräparat, in der Importabfertigung in Narita
+  //   Frankfurt → Tokio         Prüfpräparat, im Langstreckenflug (Logger im Flugmodus)
   //   Singapur → Sydney         Prüfpräparat, vor einer halben Stunde zugestellt
-  //   Johannesburg → Singapur   Trockeneis, im Flug nach Dubai, Umladung steht bevor
-  //   Frankfurt → New York      Wirkstoff, wenige Minuten vor der Landung
   //   São Paulo → Miami         Proben, in der Exportabfertigung in Guarulhos
   //   Berlin → Boston           Proben, 45 Minuten vor der Abholung
   const seeds: { at: Date; role: Role | "system"; actor: string; input: BookingInput }[] = [
-    {
-      at: hours(-30),
-      role: "system",
-      actor: "IWRS API",
-      input: {
-        studyId: "study-nvr-imm-207",
-        originOrgId: "org-ukf",
-        readyAt: hours(-9).toISOString(),
-        kitNumbers: ["KIT-207-04101"],
-        subject: { pseudonym: "DE-014-0031" },
-        source: "api_iwrs",
-        references: { iwrsOrderId: "IWRS-2026-118204", bookingRef: "BK-7A31C09E52" },
-      },
-    },
     {
       at: hours(-28),
       role: "system",
@@ -383,7 +364,7 @@ function seed(
       input: {
         studyId: "study-hlx-cgt-220",
         originOrgId: "org-hq",
-        readyAt: hours(-22).toISOString(),
+        readyAt: hours(-17).toISOString(),
         kitNumbers: ["LOT-220-A0093"],
         source: "api_sap",
         references: { sapDeliveryNo: "80014519", bookingRef: "BK-1E96B4D7A0" },
@@ -400,33 +381,6 @@ function seed(
         kitNumbers: ["LOT-055-S1182", "LOT-055-S1183"],
         source: "api_sap",
         references: { sapDeliveryNo: "80014520", bookingRef: "BK-93F0A27C1D" },
-      },
-    },
-    {
-      at: hours(-22),
-      role: "system",
-      actor: "IWRS API",
-      input: {
-        studyId: "study-nvr-inf-409",
-        originOrgId: "org-cmjah",
-        readyAt: hours(-12).toISOString(),
-        kitNumbers: ["KIT-409-00731", "KIT-409-00732"],
-        subject: { pseudonym: "ZA-007-0096" },
-        source: "api_iwrs",
-        references: { iwrsOrderId: "IWRS-2026-118207", bookingRef: "BK-5B2C8E41F9" },
-      },
-    },
-    {
-      at: hours(-20),
-      role: "system",
-      actor: "SAP API",
-      input: {
-        studyId: "study-nvr-api-112",
-        originOrgId: "org-hq",
-        readyAt: hours(-14).toISOString(),
-        kitNumbers: ["LOT-112-B0417"],
-        source: "api_sap",
-        references: { sapDeliveryNo: "80014522", bookingRef: "BK-C4D81F0A36" },
       },
     },
     {
@@ -1431,10 +1385,10 @@ export const useApp = create<AppState>()(
     },
     {
       name: "coldchain:state:v1",
-      // Stand 2: Simulationsuhr, Stand 3: Preise, Stand 4: Anfragen und Preisvereinbarungen.
-      // Ältere Demobestände werden verworfen und neu angelegt.
-      version: 4,
-      migrate: (persisted, version) => (version < 4 ? {} : persisted) as PersistedState,
+      // Stand 2: Simulationsuhr, Stand 3: Preise, Stand 4: Anfragen und Preisvereinbarungen,
+      // Stand 5: kleinerer Demobestand. Ältere Demobestände werden verworfen und neu angelegt.
+      version: 5,
+      migrate: (persisted, version) => (version < 5 ? {} : persisted) as PersistedState,
       storage: createJSONStorage(() => localStorage),
       skipHydration: true,
       partialize: (state): PersistedState => ({
