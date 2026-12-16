@@ -7,13 +7,15 @@
  *    Angebot frei, und der Kunde bucht es zum freigegebenen Preis.
  *
  * Auf beiden Wegen gilt dieselbe Regel: Gebucht wird nur, was den Ziel-Deckungsbeitrag
- * erreicht. Dieses Modul enthält die Regeln; der Store wendet sie an und schreibt den Audit
+ * erreicht. Eine Preisvereinbarung wird nur erteilt, solange der Tarif der Relation das Ziel
+ * erreicht (`tariffCheck`). Dieses Modul enthält die Regeln; der Store wendet sie an und schreibt den Audit
  * Trail.
  */
 import { getStudy } from "@/data/studies";
 
-import type { BookingError, BookingInput } from "./booking";
+import { draftShipment, type BookingError, type BookingInput } from "./booking";
 import { economics } from "./costing";
+import { offersFor } from "./offers";
 import { withoutCost } from "./pricing";
 import type {
   Iso,
@@ -53,6 +55,60 @@ export function directBooking(
   relation: Relation,
 ): boolean {
   return role === "control" || hasAgreement(agreements, relation);
+}
+
+/**
+ * Muss die Leitstelle die Buchung bestätigen, bevor der Transport startet? Ja, solange für die
+ * Relation keine Preisvereinbarung gilt und nicht die Leitstelle selbst bucht.
+ */
+export function needsConfirmation(
+  role: Role,
+  agreements: readonly PriceAgreement[],
+  relation: Relation,
+): boolean {
+  return !directBooking(role, agreements, relation);
+}
+
+/** Vorlauf der Vergleichsrechnung: weit genug für eine Buchung ohne Kurzfristzuschlag. */
+export const TARIFF_CHECK_LEAD_H = 48;
+
+/**
+ * Erreicht der Tarif einer Relation den Ziel-Deckungsbeitrag?
+ * `ok`: jedes Angebot erreicht das Ziel; `partial`: nur ein Teil; `below`: keines;
+ * `none`: zurzeit keine Verbindung.
+ */
+export interface TariffCheck {
+  state: "ok" | "partial" | "below" | "none";
+  offers: number;
+  /** Angebote, die das Ziel erreichen */
+  meeting: number;
+  minMarginPct: number;
+  maxMarginPct: number;
+}
+
+/**
+ * Prüft den Tarif einer Relation gegen das Ziel: Angebote für eine Abholung mit üblichem
+ * Vorlauf, also ohne Kurzfristzuschlag. Grundlage für das Erteilen einer Preisvereinbarung;
+ * jede einzelne Buchung prüft der Store zusätzlich selbst.
+ */
+export function tariffCheck(relation: Relation, now: number, targetPct: number): TariffCheck {
+  const readyAt = new Date(now + TARIFF_CHECK_LEAD_H * HOUR).toISOString();
+  const draft = draftShipment(relation.studyId, relation.originOrgId, readyAt, new Date(now));
+  const results = offersFor(draft, now).map((offer) =>
+    economics(offer.quote.total, offer.quote.cost ?? 0, targetPct),
+  );
+  if (results.length === 0) {
+    return { state: "none", offers: 0, meeting: 0, minMarginPct: 0, maxMarginPct: 0 };
+  }
+  const meeting = results.filter((item) => item.meetsTarget).length;
+  const margins = results.map((item) => item.marginPct);
+  return {
+    state: meeting === results.length ? "ok" : meeting > 0 ? "partial" : "below",
+    offers: results.length,
+    meeting,
+    minMarginPct: Math.min(...margins),
+    maxMarginPct: Math.max(...margins),
+  };
 }
 
 /** Niedrigster Preis, den die Leitstelle zu einer Kalkulation freigeben darf (Zielpreis). */

@@ -1,6 +1,6 @@
 /**
- * Fortschreiben der Sendungen auf die Simulationszeit: Statuswechsel (abgeholt, zugestellt)
- * und Warnungen. Die Funktion ist rein; der Store schreibt aus den gelieferten Ereignissen
+ * Fortschreiben der Sendungen auf die Simulationszeit: Statuswechsel (abgeholt, zugestellt,
+ * unbestätigt verfallen) und Warnungen. Die Funktion ist rein; der Store schreibt aus den gelieferten Ereignissen
  * den Audit Trail.
  */
 import { planAlerts, telemetryAlerts } from "./alerts";
@@ -11,6 +11,7 @@ import { MIN } from "./time";
 import type { Alert, Disruption, Iso, RoutePlan, Shipment } from "./types";
 
 export type SimEvent =
+  | { kind: "lapse"; at: Iso; shipment: Shipment; plan: RoutePlan }
   | { kind: "pickup"; at: Iso; shipment: Shipment; plan: RoutePlan }
   | {
       kind: "deliver";
@@ -90,6 +91,15 @@ export function advance(shipments: readonly Shipment[], now: number): AdvanceRes
   const nowIso = new Date(now).toISOString();
 
   const next = shipments.map((shipment) => {
+    if (shipment.status === "unconfirmed") {
+      // Ohne Bestätigung startet nichts; mit dem Abholtermin verfällt die Buchung
+      const plan = planOf(shipment);
+      if (!plan || now < ms(plan.pickupAt)) return shipment;
+      const lapsed: Shipment = { ...shipment, status: "cancelled" };
+      events.push({ kind: "lapse", at: plan.pickupAt, shipment: lapsed, plan });
+      changed = true;
+      return lapsed;
+    }
     if (shipment.status !== "booked" && shipment.status !== "in_transit") return shipment;
     const plan = planOf(shipment);
     if (!plan) return shipment;
@@ -142,7 +152,7 @@ export function advance(shipments: readonly Shipment[], now: number): AdvanceRes
     return updated;
   });
 
-  const rank = { pickup: 0, alert: 1, deliver: 2 } as const;
+  const rank = { lapse: 0, pickup: 0, alert: 1, deliver: 2 } as const;
   events.sort((a, b) => a.at.localeCompare(b.at) || rank[a.kind] - rank[b.kind]);
   return { shipments: changed ? next : [...shipments], events, changed };
 }

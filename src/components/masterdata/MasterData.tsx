@@ -382,7 +382,11 @@ function Loggers() {
   const assigned = useMemo(() => {
     const map = new Map<string, string>();
     for (const shipment of shipments) {
-      if (shipment.status === "booked" || shipment.status === "in_transit") {
+      if (
+        shipment.status === "unconfirmed" ||
+        shipment.status === "booked" ||
+        shipment.status === "in_transit"
+      ) {
         map.set(shipment.loggerDeviceId, shipment.id);
       }
     }

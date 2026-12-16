@@ -20,8 +20,10 @@ manipulationserkennbarer Audit Trail.
   schlägt Handlungsoptionen mit Kosten vor; entschieden wird von der Leitstelle, mit Begründung.
 - **Anfragen, kalkulieren, freigeben** – Auf Relationen ohne Preisvereinbarung stellt der Kunde
   eine Anfrage; die Leitstelle rechnet die Transportkette durch und gibt ein Angebot mit
-  verbindlichem Preis frei. Häufig gebuchte Relationen erhalten eine Preisvereinbarung und sind
-  sofort mit Preis buchbar. Unter dem Ziel-Deckungsbeitrag wird nichts freigegeben oder gebucht.
+  verbindlichem Preis frei. Bucht der Kunde es, bestätigt die Leitstelle die Buchung; erst danach
+  startet der Transport. Häufig gebuchte Relationen erhalten eine Preisvereinbarung und sind
+  sofort mit Preis und ohne Bestätigung buchbar. Unter dem Ziel-Deckungsbeitrag wird nichts
+  freigegeben oder gebucht.
 - **Transparent kalkulieren** – Die Leitstelle sieht zu jedem Transport Einstand, Preis und
   Deckungsbeitrag, den Rechenweg jeder Position und den Vergleich mit ihrem Ziel-Deckungsbeitrag.
 - **GDP-Nachweis** – Audit Trail mit Hashkette, Temperatur- und Zustellbericht als PDF, Freigabe
@@ -45,9 +47,12 @@ die Vorführung mit vier Sendungen zweier Kunden in unterschiedlichen Phasen.
    die Studie `HLX-VAC-118` wählen: Für diese Relation gibt es keine Preisvereinbarung, statt der
    Preise steht „Anfrage senden“. Als Leitstelle „Kalkulation“ öffnen: Die Anfrage liegt im
    Posteingang mit Einstand, Tarifpreis und Zielpreis. Einen Preis unter dem Zielpreis eintragen
-   (die Freigabe ist gesperrt), dann wieder den Tarifpreis eintragen, „Preisvereinbarung
-   für diese Relation erteilen“ ankreuzen und freigeben. Zurück als Sponsor: Das Angebot steht unter
-   „Meine Anfragen“ und wird dort gebucht; die Relation ist ab jetzt sofort mit Preis buchbar.
+   (die Freigabe ist gesperrt), dann wieder den Tarifpreis eintragen und freigeben. Zurück als
+   Sponsor: Das Angebot steht unter „Meine Anfragen“ und wird dort gebucht. Die Sendung steht auf
+   „Wartet auf Bestätigung“ und startet noch nicht. Als Leitstelle unter „Kalkulation“ bei
+   „Buchungen zur Bestätigung“ bestätigen: Jetzt ist die Sendung gebucht. In der Tabelle
+   „Preisvereinbarungen“ lässt sich die Relation danach freischalten; sie ist dann sofort mit
+   Preis und ohne Bestätigung buchbar.
 5. **Störfall** – Sendung `CC-2026-00004` (Berlin → Boston) öffnen, unter „Störungen“ die
    „Zollbeschau am Zielflughafen (+24 h)“ melden. Die Prognose verschiebt sich um einen Tag, die
    Engine empfiehlt Re-Icing am Zielflughafen (+140 €): „Option übernehmen“, Begründung eingeben,
@@ -241,6 +246,12 @@ gehören Anmeldung, eine Datenbank und ein nicht erratbarer Tracking-Code dazu (
   oder lehnt mit Begründung ab. Ein Hinweis an den Kunden ist bei der Freigabe freiwillig. Das Angebot gilt 24 Stunden, längstens bis zur Abholung; der Kunde
   bucht es unter „Meine Anfragen“ zum freigegebenen Preis oder lehnt es ab. Weicht der Preis vom
   Tarif ab, steht die Differenz als Position „Preisanpassung der Leitstelle“ in der Kalkulation.
+- **Bestätigung vor dem Start** – Solange für die Relation keine Preisvereinbarung gilt, steht die
+  Buchung des Kunden auf „Wartet auf Bestätigung“: Abholung und Transport starten erst, wenn die
+  Leitstelle sie bestätigt hat (Seite „Kalkulation“, Karte „Buchungen zur Bestätigung“, oder in
+  der Sendung). Die Leitstelle kann die Buchung stattdessen mit Begründung ablehnen. Ohne
+  Bestätigung bis zur geplanten Abholung verfällt die Buchung kostenfrei, der Datenlogger wird
+  wieder frei. Mit Preisvereinbarung und bei Buchungen der Leitstelle entfällt der Schritt.
 - **Buchungen je Kunde** – Die Seite „Kalkulation“ zeigt je Auftraggeber, wie oft er gebucht hat
   (gesamt und je Relation), dazu Stornos, offene Anfragen, Auftragswert, Deckungsbeitrag und die
   letzte Buchung. Im Posteingang steht dieselbe Zahl an jeder Anfrage, als Grundlage für Preis und
@@ -249,10 +260,18 @@ gehören Anmeldung, eine Datenbank und ein nicht erratbarer Tracking-Code dazu (
   Auftragswert und Deckungsbeitrag. Ab zwei Buchungen ohne Vereinbarung ist die Relation als
   „häufig gebucht“ markiert; erteilen und widerrufen kann nur die Leitstelle, jeweils mit
   Begründung im Audit Trail. Eine Vereinbarung lässt sich auch direkt mit einer Freigabe erteilen.
+  Die Spalte „Deckungsbeitrag laut Tarif“ prüft jede Relation gegen das eingestellte Ziel: Erteilt
+  wird eine Vereinbarung nur, wenn alle Tarifangebote der Relation das Ziel erreichen. Fällt der
+  Tarif später unter das Ziel, laufen die betroffenen Angebote wieder über die Anfrage; erreicht
+  kein Angebot mehr das Ziel, ruht die Vereinbarung.
 - **Wirtschaftlichkeit geht vor** – Kein Weg führt unter den Ziel-Deckungsbeitrag: Die Freigabe
   eines Preises unter dem Zielpreis ist gesperrt, Kunden sehen nur Angebote im Ziel, und auch die
   Leitstelle selbst kann ein Angebot unter dem Ziel nicht buchen. Hebt die Leitstelle das Ziel an,
-  fallen betroffene Angebote aus der Sofortbuchung und laufen über die Anfrage.
+  fallen betroffene Angebote aus der Sofortbuchung und laufen über die Anfrage; bereits
+  freigegebene Angebote unter dem neuen Ziel werden zurückgezogen und gehen zur neuen Kalkulation
+  in den Posteingang, und eine wartende Buchung unter dem Ziel lässt sich nicht bestätigen.
+  Gebucht wird außerdem nur mit Kalkulation: Ohne Preis entsteht keine Sendung. Maßgeblich ist
+  immer das eingestellte Ziel, nicht ein fester Wert.
 - **Preis im Detail** – Jede Position der Kalkulation entspricht einem Schritt der Kette oder einer
   gebuchten Leistung: Verpackung, Datenlogger, Abholung, Exportabfertigung, Luftfracht je Flug,
   Umladung, Re-Icing, Importverzollung, Zustellung, Überwachung; dazu Zuschläge für kurzen Vorlauf,

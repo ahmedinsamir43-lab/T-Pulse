@@ -135,8 +135,18 @@ export interface Study {
 // Sendung
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * `unconfirmed`: vom Kunden ohne Preisvereinbarung gebucht; der Transport startet erst, wenn
+ * die Leitstelle die Buchung bestätigt hat.
+ */
 export type ShipmentStatus =
-  "booked" | "in_transit" | "delivered" | "released" | "quarantined" | "cancelled";
+  "unconfirmed" | "booked" | "in_transit" | "delivered" | "released" | "quarantined" | "cancelled";
+
+/** Bestätigung einer Buchung durch die Leitstelle. */
+export interface BookingConfirmation {
+  confirmedAt: Iso;
+  confirmedBy: string;
+}
 
 export type BookingSource = "manual" | "api_iwrs" | "api_sap";
 
@@ -175,6 +185,8 @@ export interface Shipment {
   };
   remarks?: string;
   cancelReason?: string;
+  /** Gesetzt, sobald die Leitstelle eine Buchung ohne Preisvereinbarung bestätigt hat */
+  confirmation?: BookingConfirmation;
   /** Ist-Zeiten aus dem Simulationsverlauf */
   pickedUpAt?: Iso;
   deliveredAt?: Iso;
@@ -552,6 +564,8 @@ export type AuditAction =
   | "session.role_switch"
   | "shipment.book"
   | "shipment.book_api"
+  | "shipment.confirm"
+  | "shipment.lapse"
   | "shipment.cancel"
   | "logger.assign"
   | "route.plan"
@@ -571,6 +585,7 @@ export type AuditAction =
   | "request.reject"
   | "request.decline"
   | "request.expire"
+  | "request.withdraw"
   | "agreement.grant"
   | "agreement.revoke"
   | "demo.seed";

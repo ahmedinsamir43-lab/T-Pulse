@@ -37,6 +37,8 @@ import { actorLabel, can, projectShipment } from "@/engine/rbac";
 import {
   createRequest,
   directBooking,
+  needsConfirmation,
+  tariffCheck,
   hasAgreement,
   isExpired,
   minReleasePrice,
@@ -78,8 +80,17 @@ export type BookResult =
 export type RequestResult =
   { ok: true; request: TransportRequest } | { ok: false; errors: (BookingError | "forbidden")[] };
 
-export type ReleaseError = "forbidden" | "not_open" | "offer_unavailable" | "below_target";
+export type ReleaseError =
+  | "forbidden"
+  | "not_open"
+  | "offer_unavailable"
+  | "below_target"
+  /** Der Tarif der Relation erreicht das Ziel nicht: keine Preisvereinbarung */
+  | "agreement_below_target";
 export type ReleaseResult = { ok: true } | { ok: false; error: ReleaseError };
+
+export type ConfirmError = "forbidden" | "not_pending" | "pickup_passed" | "below_target";
+export type ConfirmResult = { ok: true } | { ok: false; error: ConfirmError };
 
 /** Mindestlänge einer Begründung, wie bei allen Entscheidungen der Leitstelle. */
 const MIN_NOTE = 10;
@@ -133,6 +144,8 @@ interface Actions {
   bookFromApi: (ack: BookingAck) => BookResult;
   /** Bucht einen Auftrag aus der Handy-App im Namen des dort gewählten Kunden. */
   bookRemote: (order: MobileOrder) => MobileOrderResult;
+  /** Bestätigung einer Buchung ohne Preisvereinbarung; erst danach startet der Transport. */
+  confirmBooking: (shipmentId: string) => ConfirmResult;
   cancel: (shipmentId: string, reason: string) => boolean;
   /** Meldet eine Störung; die Kette wird daraufhin neu bewertet. */
   reportDisruption: (shipmentId: string, preset: DisruptionPreset) => boolean;
@@ -257,7 +270,14 @@ function eventEntries(audit: AuditEntry[], events: readonly SimEvent[], lang: La
       entityType: "shipment" as const,
       entityId: event.shipment.id,
     };
-    if (event.kind === "pickup") {
+    if (event.kind === "lapse") {
+      next = appendAudit(next, {
+        ...base,
+        action: "shipment.lapse",
+        reason: t("audit.reason.bookingLapsed"),
+        details: { pickupAt: event.at, logger: event.shipment.loggerDeviceId },
+      });
+    } else if (event.kind === "pickup") {
       next = appendAudit(next, {
         ...base,
         action: "shipment.pickup",
@@ -498,6 +518,7 @@ function bookingDetails(shipment: Shipment): AuditEntry["details"] {
       shipment.references.requestId ??
       shipment.references.bookingRef ??
       null,
+    ...(shipment.status === "unconfirmed" ? { awaitingConfirmation: true } : {}),
   };
 }
 
@@ -523,13 +544,18 @@ export const useApp = create<AppState>()(
         actor: string,
         reason: string,
         released?: ReleasedOffer,
+        /** Die Buchung wartet auf die Bestätigung der Leitstelle */
+        unconfirmed = false,
       ): BookResult => {
         const now = simDate();
         try {
           const created = createShipment(input, get().shipments, now, role);
-          const shipment = released
+          const planned = released
             ? withReleased(created, released, now)
             : withRoute(created, now, input.offerId);
+          // Ohne Kalkulation ist die Wirtschaftlichkeit nicht belegt: keine Buchung ohne Preis
+          if (!planned.price) throw new BookingRejected(["offer_unavailable"]);
+          const shipment: Shipment = unconfirmed ? { ...planned, status: "unconfirmed" } : planned;
           let audit = appendAudit(get().audit, {
             at: now.toISOString(),
             actorRole: role,
@@ -585,6 +611,42 @@ export const useApp = create<AppState>()(
       const t = (key: TKey, vars?: TVars) => translate(get().lang, key, vars);
       const updateRequest = (id: string, change: Partial<TransportRequest>) =>
         get().requests.map((item) => (item.id === id ? { ...item, ...change } : item));
+      const meetsTarget = (quote: { total: number; cost?: number }, targetPct: number) =>
+        economics(quote.total, quote.cost ?? 0, targetPct).meetsTarget;
+      /**
+       * Zieht freigegebene Angebote zurück, die das Ziel nicht mehr erreichen: Die Anfrage geht
+       * zur neuen Kalkulation an die Leitstelle zurück.
+       */
+      const withdrawBelowTarget = (
+        requests: readonly TransportRequest[],
+        audit: AuditEntry[],
+        targetPct: number,
+      ): { requests: TransportRequest[]; audit: AuditEntry[]; count: number } => {
+        const now = simDate().toISOString();
+        let next = audit;
+        let count = 0;
+        const updated = requests.map((item) => {
+          if (item.status !== "offered" || !item.offer) return item;
+          if (meetsTarget(item.offer.quote, targetPct)) return item;
+          count += 1;
+          next = appendAudit(next, {
+            at: now,
+            actorRole: "system",
+            actor: SYSTEM,
+            action: "request.withdraw",
+            entityType: "request",
+            entityId: item.id,
+            reason: t("audit.reason.requestWithdrawn", { target: targetPct }),
+            details: {
+              offer: item.offer.offerId,
+              priceNet: item.offer.quote.total,
+              targetMarginPct: targetPct,
+            },
+          });
+          return { ...item, status: "open" as const, offer: undefined };
+        });
+        return { requests: updated, audit: next, count };
+      };
 
       return {
         session: DEFAULT_SESSION,
@@ -644,17 +706,21 @@ export const useApp = create<AppState>()(
           if (!can(session.role, "cost.view")) return false;
           const next = clampTarget(pct);
           if (next === previous) return false;
+          const audit = log({
+            actorRole: session.role,
+            actor: actorLabel(session),
+            action: "costing.target",
+            entityType: "system",
+            entityId: `tariff:${TARIFF.id}`,
+            reason: translate(lang, "audit.reason.targetMargin"),
+            details: { fromPct: previous, toPct: next },
+          });
+          // Offene Angebote unter dem neuen Ziel gehen zur neuen Kalkulation zurück
+          const withdrawn = withdrawBelowTarget(get().requests, audit, next);
           commit({
             targetMarginPct: next,
-            audit: log({
-              actorRole: session.role,
-              actor: actorLabel(session),
-              action: "costing.target",
-              entityType: "system",
-              entityId: `tariff:${TARIFF.id}`,
-              reason: translate(lang, "audit.reason.targetMargin"),
-              details: { fromPct: previous, toPct: next },
-            }),
+            requests: withdrawn.requests,
+            audit: withdrawn.audit,
           });
           return true;
         },
@@ -730,6 +796,10 @@ export const useApp = create<AppState>()(
             note: note.trim(),
           };
           const addAgreement = grant && !hasAgreement(agreements, request);
+          // Eine Preisvereinbarung gibt es nur, wenn der Tarif der Relation das Ziel erreicht
+          if (addAgreement && tariffCheck(request, now.getTime(), targetMarginPct).state !== "ok") {
+            return { ok: false, error: "agreement_below_target" };
+          }
           let audit = log({
             at: released.releasedAt,
             actorRole: session.role,
@@ -843,12 +913,19 @@ export const useApp = create<AppState>()(
             return { ok: false, errors: ["offer_unavailable"] };
           };
           if (isExpired(request, simMs())) return expire();
+          // Auch ein freigegebenes Angebot wird nicht unter dem geltenden Ziel gebucht
+          if (!meetsTarget(request.offer.quote, get().targetMarginPct)) {
+            const withdrawn = withdrawBelowTarget(requests, get().audit, get().targetMarginPct);
+            commit({ requests: withdrawn.requests, audit: withdrawn.audit });
+            return { ok: false, errors: ["below_target"] };
+          }
           const outcome = store(
             requestInput(request),
             session.role,
             actorLabel(session),
             t("audit.reason.requestAccepted", { id: request.id }),
             request.offer,
+            needsConfirmation(session.role, get().agreements, request),
           );
           if (outcome.ok) {
             set({
@@ -905,6 +982,10 @@ export const useApp = create<AppState>()(
           if (!study?.originOrgIds.includes(originOrgId)) return false;
           const relation = { studyId, originOrgId };
           if (hasAgreement(agreements, relation) === active) return false;
+          // Erteilt wird nur, wenn der Tarif der Relation den Ziel-Deckungsbeitrag erreicht
+          if (active && tariffCheck(relation, simMs(), get().targetMarginPct).state !== "ok") {
+            return false;
+          }
           const now = simDate().toISOString();
           commit({
             agreements: active
@@ -1019,10 +1100,50 @@ export const useApp = create<AppState>()(
           );
         },
 
+        confirmBooking: (shipmentId) => {
+          const { session, shipments } = get();
+          if (!can(session.role, "booking.confirm")) return { ok: false, error: "forbidden" };
+          const shipment = shipments.find((item) => item.id === shipmentId);
+          if (shipment?.status !== "unconfirmed") return { ok: false, error: "not_pending" };
+          const now = simDate();
+          const pickupAt = shipment.route?.pickupAt;
+          if (pickupAt && now.getTime() >= new Date(pickupAt).getTime()) {
+            // Der Abholtermin ist verstrichen: die Buchung verfällt mit dem nächsten Fortschreiben
+            get().advanceTo(now.getTime());
+            return { ok: false, error: "pickup_passed" };
+          }
+          // Bestätigt wird nur, was den geltenden Ziel-Deckungsbeitrag erreicht
+          if (shipment.price && !meetsTarget(shipment.price, get().targetMarginPct)) {
+            return { ok: false, error: "below_target" };
+          }
+          const confirmation = { confirmedAt: now.toISOString(), confirmedBy: actorLabel(session) };
+          commit({
+            shipments: shipments.map((item) =>
+              item.id === shipmentId ? { ...item, status: "booked" as const, confirmation } : item,
+            ),
+            audit: log({
+              at: confirmation.confirmedAt,
+              actorRole: session.role,
+              actor: confirmation.confirmedBy,
+              action: "shipment.confirm",
+              entityType: "shipment",
+              entityId: shipmentId,
+              reason: t("audit.reason.bookingConfirmed"),
+              details: {
+                pickupAt: pickupAt ?? null,
+                request: shipment.references.requestId ?? null,
+                total: shipment.price ? currentTotal(shipment.price).total : null,
+              },
+            }),
+          });
+          return { ok: true };
+        },
+
         cancel: (shipmentId, reason) => {
           const { session, shipments } = get();
           const shipment = shipments.find((item) => item.id === shipmentId);
-          if (!shipment || shipment.status !== "booked" || !reason.trim()) return false;
+          if (!shipment || !reason.trim()) return false;
+          if (shipment.status !== "booked" && shipment.status !== "unconfirmed") return false;
           if (!can(session.role, "shipment.cancel")) return false;
           commit({
             shipments: shipments.map((item) =>
@@ -1210,8 +1331,21 @@ export const useApp = create<AppState>()(
           }
           const result = advance(shipments, now);
           if (!result.changed && result.events.length === 0 && lapsed.length === 0) return [];
+          // Unbestätigt verfallene Buchungen tragen den Grund wie eine Stornierung
+          const dropped = new Set(
+            result.events
+              .filter((event) => event.kind === "lapse")
+              .map((event) => event.shipment.id),
+          );
           set({
-            shipments: result.shipments,
+            shipments:
+              dropped.size === 0
+                ? result.shipments
+                : result.shipments.map((item) =>
+                    dropped.has(item.id)
+                      ? { ...item, cancelReason: translate(lang, "audit.reason.bookingLapsed") }
+                      : item,
+                  ),
             requests:
               lapsed.length === 0
                 ? requests

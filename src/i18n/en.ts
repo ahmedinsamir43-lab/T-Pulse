@@ -43,6 +43,7 @@ export const en: Record<keyof typeof de, string> = {
   "shipments.col.status": "Status",
   "shipments.holdTime": "Hold time {hours} h",
   "shipments.pseudonymized": "Pseudonymised; the name stays at the site.",
+  "status.unconfirmed": "Awaiting confirmation",
   "status.booked": "Booked",
   "status.in_transit": "In transit",
   "status.delivered": "Delivered",
@@ -256,6 +257,8 @@ export const en: Record<keyof typeof de, string> = {
   "action.session.role_switch": "Role switched",
   "action.shipment.book": "Shipment booked",
   "action.shipment.book_api": "Shipment booked via interface",
+  "action.shipment.confirm": "Booking confirmed",
+  "action.shipment.lapse": "Booking lapsed",
   "action.shipment.cancel": "Shipment cancelled",
   "action.logger.assign": "Data logger assigned",
   "action.demo.seed": "Demo data created",
@@ -915,11 +918,17 @@ export const en: Record<keyof typeof de, string> = {
   "action.request.reject": "Request rejected",
   "action.request.decline": "Offer declined",
   "action.request.expire": "Offer expired",
+  "action.request.withdraw": "Offer withdrawn",
   "action.agreement.grant": "Price agreement granted",
   "action.agreement.revoke": "Price agreement revoked",
   "audit.reason.agreementFromRequest": "Price agreement granted with the release for request {id}",
   "audit.reason.requestReleased": "Offer released after costing by the control tower",
   "audit.reason.requestExpired": "Validity of the released offer has ended",
+  "audit.reason.requestWithdrawn":
+    "Offer no longer reaches the target margin of {target} %; new costing",
+  "audit.reason.bookingConfirmed":
+    "Booking confirmed by the control tower; the transport may start",
+  "audit.reason.bookingLapsed": "Not confirmed by the pickup time; the booking has lapsed",
   "audit.reason.requestAccepted": "Booking of the released offer for request {id}",
   "request.step": "3 · Request to the control tower",
   "request.stepHint":
@@ -927,7 +936,7 @@ export const en: Record<keyof typeof de, string> = {
   "request.infoTitle": "There is no price agreement for this lane yet.",
   "request.infoTitleTarget": "There is no offer at the agreed tariff for this date.",
   "request.infoText":
-    "You send a request, the control tower calculates the transport chain and releases an offer. You see the price before you book. Lanes that are booked often receive a price agreement and can then be booked with prices right away.",
+    "You send a request, the control tower calculates the transport chain and releases an offer. You see the price before you book. The control tower confirms your booking; the transport starts only after that. Lanes that are booked often receive a price agreement and can then be booked with prices right away.",
   "request.submit": "Send request",
   "request.mobileHint":
     "Please send the request in the web app. You book the released offer there under “My requests”.",
@@ -945,6 +954,8 @@ export const en: Record<keyof typeof de, string> = {
   "request.declineReason": "Reason for declining",
   "request.declineConfirm": "Decline offer",
   "request.booked": "Booked as {id}.",
+  "request.bookedPending":
+    "Booked as {id}. The control tower confirms the booking; the transport starts only after that.",
   "request.closedNote": "Reason: {note}",
   "request.expired": "The offer has expired. Please send a new request.",
   "request.status.open": "Being calculated",
@@ -954,6 +965,12 @@ export const en: Record<keyof typeof de, string> = {
   "request.status.rejected": "Rejected by control tower",
   "request.status.expired": "Expired",
   "request.error.unavailable": "The offer is no longer available. Please send a new request.",
+  "request.error.agreementBelowTarget":
+    "No price agreement possible: the tariff of this lane does not reach the target margin. Please release without an agreement.",
+  "request.error.recalc":
+    "The offer is being recalculated. You will see the new price here once the control tower has released it.",
+  "request.grantBlocked":
+    "Not possible at present: the tariff of this lane does not reach the target margin of {target} %.",
   "request.error.notOpen": "The request has already been handled.",
   "request.error.belowTarget":
     "The price is below the target price. An offer below the target margin is not released.",
@@ -983,6 +1000,29 @@ export const en: Record<keyof typeof de, string> = {
   "request.noticeControlLink": "Go to costing",
   "request.noticeCustomer": "Released offers waiting for your booking: {count}",
   "request.noticeCustomerLink": "Go to booking",
+  "confirm.title": "Bookings awaiting confirmation",
+  "confirm.subtitle":
+    "Bookings without a price agreement start only once you have confirmed them. Without confirmation they lapse at the pickup time.",
+  "confirm.empty": "No booking is awaiting confirmation.",
+  "confirm.customer": "Customer: {customer}",
+  "confirm.until": "Confirm by {until} (planned pickup)",
+  "confirm.action": "Confirm booking",
+  "confirm.decline": "Decline booking",
+  "confirm.error.pickup_passed": "The pickup time has passed. The booking has lapsed.",
+  "confirm.error.other": "The booking has already been processed.",
+  "confirm.error.below_target":
+    "The booking does not reach the current target margin and is not confirmed. Please decline and recalculate.",
+  "confirm.belowTarget": "below target {target} %",
+  "confirm.bannerControl":
+    "This booking is awaiting your confirmation. The transport starts only after that.",
+  "confirm.bannerCustomer":
+    "The booking is awaiting confirmation by the control tower. The transport starts only after that.",
+  "confirm.deadline":
+    "Without confirmation by {until} (planned pickup) the booking lapses free of charge.",
+  "confirm.done": "Booking confirmed by {by} on {at}.",
+  "confirm.notice": "Bookings awaiting your confirmation: {count}",
+  "confirm.noticeCustomer": "Bookings awaiting confirmation by the control tower: {count}",
+  "confirm.noticeLink": "Go to confirmation",
   "customer.title": "Bookings per customer",
   "customer.subtitle":
     "How often each customer has booked, on which lanes and at what contribution margin. The customer with the most bookings comes first.",
@@ -997,6 +1037,15 @@ export const en: Record<keyof typeof de, string> = {
     "On lanes with a price agreement customers see prices right away and book without a request. All other lanes go through request and release.",
   "agreement.col.bookings": "Bookings",
   "agreement.col.mode": "Booking path",
+  "agreement.col.tariff": "Margin at tariff",
+  "agreement.tariff.ok": "target {target} % met",
+  "agreement.tariff.partial": "partly below target {target} %",
+  "agreement.tariff.below": "below target {target} %",
+  "agreement.tariff.none": "no connection",
+  "agreement.partialHint": "offers below the target go through a request",
+  "agreement.suspended": "Suspended",
+  "agreement.suspendedHint": "no offer reaches the target: booking by request only",
+  "agreement.grantBlocked": "No agreement: tariff below target",
   "agreement.col.action": "Action",
   "agreement.active": "Price agreement",
   "agreement.onRequest": "On request",

@@ -93,6 +93,11 @@ function Tour({ view, source }: { view: TrackingView; source: TrackingSource }) 
               <span>{where}</span>
             </p>
             {remaining && <p className="ml-7 mt-0.5 text-sm text-fg-muted">{remaining}</p>}
+            {view.status === "unconfirmed" && (
+              <p className="mt-3 rounded-xl border border-warn/50 bg-warn-soft px-3 py-2 text-sm text-fg">
+                {t("confirm.bannerCustomer")}
+              </p>
+            )}
 
             <div className="mt-5">
               <div
