@@ -918,6 +918,7 @@ export const en: Record<keyof typeof de, string> = {
   "action.agreement.grant": "Price agreement granted",
   "action.agreement.revoke": "Price agreement revoked",
   "audit.reason.agreementFromRequest": "Price agreement granted with the release for request {id}",
+  "audit.reason.requestReleased": "Offer released after costing by the control tower",
   "audit.reason.requestExpired": "Validity of the released offer has ended",
   "audit.reason.requestAccepted": "Booking of the released offer for request {id}",
   "request.step": "3 · Request to the control tower",
@@ -956,7 +957,6 @@ export const en: Record<keyof typeof de, string> = {
   "request.error.notOpen": "The request has already been handled.",
   "request.error.belowTarget":
     "The price is below the target price. An offer below the target margin is not released.",
-  "request.error.note": "Please give a reason of at least ten characters.",
   "request.inbox": "Customer requests",
   "request.inboxHint":
     "Calculate, set the price and release. Only offers that meet the target margin of {pct} % are released.",
@@ -971,9 +971,9 @@ export const en: Record<keyof typeof de, string> = {
   "request.calc": "Calculation",
   "request.tariffPrice": "Price per tariff",
   "request.offerPrice": "Offer price (net)",
-  "request.noteLabel": "Reason and note to the customer",
+  "request.noteLabel": "Note to the customer (optional)",
   "request.noteHint":
-    "Recorded in the audit trail and shown on the offer; at least ten characters.",
+    "Not needed for a release. Only a rejection needs a reason of at least ten characters.",
   "request.grant": "Grant a price agreement for this lane",
   "request.grantHint":
     "The customer will see tariff prices right away and book without a request, as long as the target is met.",

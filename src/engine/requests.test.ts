@@ -232,12 +232,30 @@ describe("Anfrage", () => {
 });
 
 describe("Freigabe durch die Leitstelle", () => {
-  it("gibt nur die Leitstelle frei, mit Begründung", () => {
+  it("gibt ohne Pflichttext frei; der Hinweis an den Kunden ist freiwillig", () => {
     const { id, offer } = submitted();
-    expect(app().releaseRequest(id, offer.id, offer.quote.total, "kurz", false)).toEqual({
-      ok: false,
-      error: "note_required",
-    });
+    expect(app().releaseRequest(id, offer.id, offer.quote.total, "", false)).toEqual({ ok: true });
+    const request = app().requests.find((item) => item.id === id)!;
+    expect(request.status).toBe("offered");
+    expect(request.offer?.note).toBe("");
+    // Der Audit Trail nennt trotzdem einen Grund und belegt die Preise
+    const entry = app().audit.at(-1)!;
+    expect(entry).toMatchObject({ action: "request.release", entityId: id });
+    expect(entry.reason.length).toBeGreaterThan(10);
+    expect(entry.details).toMatchObject({ priceNet: offer.quote.total });
+    expect(verifyChain(app().audit).ok).toBe(true);
+
+    // Ein eingegebener Hinweis steht am Angebot und im Audit Trail
+    const second = submitted(onRequest({ kitNumbers: ["KIT-118-09002"] }));
+    expect(
+      app().releaseRequest(second.id, second.offer.id, second.offer.quote.total, NOTE, false),
+    ).toEqual({ ok: true });
+    expect(app().requests.find((item) => item.id === second.id)?.offer?.note).toBe(NOTE);
+    expect(app().audit.at(-1)?.reason).toBe(NOTE);
+  });
+
+  it("gibt nur die Leitstelle frei", () => {
+    const { id, offer } = submitted();
     expect(app().releaseRequest(id, "OF-00000000", offer.quote.total, NOTE, false)).toEqual({
       ok: false,
       error: "offer_unavailable",

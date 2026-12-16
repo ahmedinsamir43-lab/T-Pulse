@@ -45,7 +45,7 @@ die Vorführung mit vier Sendungen zweier Kunden in unterschiedlichen Phasen.
    die Studie `HLX-VAC-118` wählen: Für diese Relation gibt es keine Preisvereinbarung, statt der
    Preise steht „Anfrage senden“. Als Leitstelle „Kalkulation“ öffnen: Die Anfrage liegt im
    Posteingang mit Einstand, Tarifpreis und Zielpreis. Einen Preis unter dem Zielpreis eintragen
-   (die Freigabe ist gesperrt), dann wieder den Tarifpreis eintragen, Begründung eingeben, „Preisvereinbarung
+   (die Freigabe ist gesperrt), dann wieder den Tarifpreis eintragen, „Preisvereinbarung
    für diese Relation erteilen“ ankreuzen und freigeben. Zurück als Sponsor: Das Angebot steht unter
    „Meine Anfragen“ und wird dort gebucht; die Relation ist ab jetzt sofort mit Preis buchbar.
 5. **Störfall** – Sendung `CC-2026-00004` (Berlin → Boston) öffnen, unter „Störungen“ die
@@ -237,8 +237,8 @@ gehören Anmeldung, eine Datenbank und ein nicht erratbarer Tracking-Code dazu (
   Relationen (Studie und Versender) mit Preisvereinbarung, und dort nur Angebote, die den
   Ziel-Deckungsbeitrag erreichen. Auf allen anderen Relationen senden sie eine Anfrage. Die
   Leitstelle wählt im Posteingang der Seite „Kalkulation“ die Transportkette, sieht Einstand,
-  Tarifpreis und Zielpreis, legt den Angebotspreis fest (mindestens der Zielpreis) und gibt mit
-  Begründung frei oder lehnt ab. Das Angebot gilt 24 Stunden, längstens bis zur Abholung; der Kunde
+  Tarifpreis und Zielpreis, legt den Angebotspreis fest (mindestens der Zielpreis) und gibt frei
+  oder lehnt mit Begründung ab. Ein Hinweis an den Kunden ist bei der Freigabe freiwillig. Das Angebot gilt 24 Stunden, längstens bis zur Abholung; der Kunde
   bucht es unter „Meine Anfragen“ zum freigegebenen Preis oder lehnt es ab. Weicht der Preis vom
   Tarif ab, steht die Differenz als Position „Preisanpassung der Leitstelle“ in der Kalkulation.
 - **Buchungen je Kunde** – Die Seite „Kalkulation“ zeigt je Auftraggeber, wie oft er gebucht hat

@@ -45,7 +45,6 @@ const RELEASE_ERROR: Record<ReleaseError, TKey> = {
   not_open: "request.error.notOpen",
   offer_unavailable: "request.error.unavailable",
   below_target: "request.error.belowTarget",
-  note_required: "request.error.note",
 };
 
 /**
@@ -380,7 +379,7 @@ function RequestCalc({ request, targetPct }: { request: TransportRequest; target
                 <Button
                   variant="primary"
                   icon={<Check className="h-4 w-4" aria-hidden />}
-                  disabled={!priceValid || !noteValid}
+                  disabled={!priceValid}
                   onClick={() => {
                     const outcome = release(request.id, selected.offer.id, price, note, grant);
                     setError(outcome.ok ? null : outcome.error);
