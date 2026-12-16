@@ -71,6 +71,7 @@ export const ACTION_KEY: Record<AuditAction, TKey> = {
   "request.reject": "action.request.reject",
   "request.decline": "action.request.decline",
   "request.expire": "action.request.expire",
+  "request.withdraw": "action.request.withdraw",
   "agreement.grant": "action.agreement.grant",
   "agreement.revoke": "action.agreement.revoke",
   "demo.seed": "action.demo.seed",

@@ -7,18 +7,36 @@ import { Button } from "@/components/ui/Button";
 import { Pill } from "@/components/ui/Pill";
 import { getOrg } from "@/data/network";
 import { getStudy, STUDIES } from "@/data/studies";
-import { relationKey, relationStats } from "@/engine/requests";
+import { relationKey, relationStats, tariffCheck, type TariffCheck } from "@/engine/requests";
 import type { Shipment } from "@/engine/types";
 import { useT } from "@/i18n/useT";
 import { formatMoney, formatNumber } from "@/lib/format";
 import { useApp } from "@/store";
+import { useNow } from "@/store/clock";
+
+const HOUR = 3600_000;
+const TARIFF_KEY = {
+  ok: "agreement.tariff.ok",
+  partial: "agreement.tariff.partial",
+  below: "agreement.tariff.below",
+  none: "agreement.tariff.none",
+} as const;
+const TARIFF_TONE = { ok: "good", partial: "warn", below: "bad", none: "idle" } as const;
 
 /**
  * Preisvereinbarungen je Relation: Wo eine Vereinbarung besteht, sehen Kunden die Preise
  * sofort und buchen ohne Rückfrage. Die Leitstelle erteilt oder widerruft sie mit Begründung;
- * häufig gebuchte Relationen ohne Vereinbarung sind gekennzeichnet.
+ * häufig gebuchte Relationen ohne Vereinbarung sind gekennzeichnet. Erteilt wird nur, solange
+ * der Tarif der Relation den Ziel-Deckungsbeitrag erreicht; fällt er später darunter, laufen
+ * die betroffenen Angebote wieder über die Anfrage.
  */
-export function AgreementTable({ shipments }: { shipments: readonly Shipment[] }) {
+export function AgreementTable({
+  shipments,
+  targetPct,
+}: {
+  shipments: readonly Shipment[];
+  targetPct: number;
+}) {
   const { t, lang } = useT();
   const agreements = useApp((state) => state.agreements);
   const setAgreement = useApp((state) => state.setAgreement);
@@ -28,12 +46,22 @@ export function AgreementTable({ shipments }: { shipments: readonly Shipment[] }
     () => relationStats(STUDIES, shipments, agreements),
     [shipments, agreements],
   );
+  // Die Tarifprüfung hängt vom Flugplan der nächsten Tage ab; stündlich genügt
+  const now = useNow(HOUR);
+  const checks = useMemo(
+    () =>
+      new Map<string, TariffCheck>(
+        rows.map((row) => [relationKey(row), tariffCheck(row, now, targetPct)]),
+      ),
+    [rows, now, targetPct],
+  );
+  const pct = (value: number) => formatNumber(value, lang, 1);
   const head = "px-4 py-2.5 text-xs font-medium text-fg-subtle";
   const num = "whitespace-nowrap px-4 py-3 text-right font-mono text-[13px]";
 
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[900px] border-collapse">
+      <table className="w-full min-w-[1040px] border-collapse">
         <thead>
           <tr className="border-b border-line">
             <th scope="col" className={`${head} text-left`}>
@@ -49,6 +77,9 @@ export function AgreementTable({ shipments }: { shipments: readonly Shipment[] }
               {t("costing.col.marginPct")}
             </th>
             <th scope="col" className={`${head} text-left`}>
+              {t("agreement.col.tariff")}
+            </th>
+            <th scope="col" className={`${head} text-left`}>
               {t("agreement.col.mode")}
             </th>
             <th scope="col" className={`${head} text-right`}>
@@ -60,6 +91,10 @@ export function AgreementTable({ shipments }: { shipments: readonly Shipment[] }
           {rows.map((row) => {
             const key = relationKey(row);
             const open = editing === key;
+            const check = checks.get(key)!;
+            // Eine Vereinbarung ruht, wenn kein Angebot der Relation das Ziel erreicht
+            const suspended = row.agreed && check.state !== "ok" && check.state !== "partial";
+            const blocked = !row.agreed && check.state !== "ok";
             return (
               <tr key={key} className="border-b border-line align-top last:border-0">
                 <th scope="row" className="px-4 py-3 text-left text-sm font-medium text-fg">
@@ -76,14 +111,40 @@ export function AgreementTable({ shipments }: { shipments: readonly Shipment[] }
                   {row.bookings > 0 ? `${formatNumber(row.marginPct, lang, 1)} %` : "–"}
                 </td>
                 <td className="px-4 py-3 text-sm">
+                  <Pill tone={TARIFF_TONE[check.state]}>
+                    {t(TARIFF_KEY[check.state], { target: targetPct })}
+                  </Pill>
+                  {check.offers > 0 && (
+                    <span className="mt-1 block whitespace-nowrap font-mono text-xs text-fg-subtle">
+                      {check.minMarginPct === check.maxMarginPct
+                        ? `${pct(check.minMarginPct)} %`
+                        : `${pct(check.minMarginPct)} – ${pct(check.maxMarginPct)} %`}
+                    </span>
+                  )}
+                </td>
+                <td className="px-4 py-3 text-sm">
                   <span className="flex flex-wrap items-center gap-1.5">
-                    <Pill tone={row.agreed ? "good" : "idle"}>
-                      {t(row.agreed ? "agreement.active" : "agreement.onRequest")}
+                    <Pill tone={suspended ? "warn" : row.agreed ? "good" : "idle"}>
+                      {t(
+                        suspended
+                          ? "agreement.suspended"
+                          : row.agreed
+                            ? "agreement.active"
+                            : "agreement.onRequest",
+                      )}
                     </Pill>
                     {row.recommended && <Pill tone="accent">{t("agreement.frequent")}</Pill>}
                   </span>
                   <span className="mt-1 block text-xs text-fg-subtle">
-                    {t(row.agreed ? "agreement.activeHint" : "agreement.onRequestHint")}
+                    {t(
+                      suspended
+                        ? "agreement.suspendedHint"
+                        : row.agreed && check.state === "partial"
+                          ? "agreement.partialHint"
+                          : row.agreed
+                            ? "agreement.activeHint"
+                            : "agreement.onRequestHint",
+                    )}
                   </span>
                 </td>
                 <td className="px-4 py-3 text-right">
@@ -122,6 +183,10 @@ export function AgreementTable({ shipments }: { shipments: readonly Shipment[] }
                         </Button>
                       </span>
                     </form>
+                  ) : blocked ? (
+                    <span className="inline-block text-xs leading-snug text-fg-subtle">
+                      {t("agreement.grantBlocked")}
+                    </span>
                   ) : (
                     <button
                       type="button"

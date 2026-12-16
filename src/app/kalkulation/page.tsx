@@ -156,7 +156,7 @@ export default function CostingPage() {
       </Card>
 
       <Card title={t("agreement.title")} subtitle={t("agreement.subtitle")} padded={false}>
-        <AgreementTable shipments={shipments} />
+        <AgreementTable shipments={shipments} targetPct={targetPct} />
       </Card>
 
       {count > 0 && (

@@ -10,9 +10,15 @@ import { getOrg, orgNode } from "@/data/network";
 import { getStudy } from "@/data/studies";
 import { shipmentEconomics } from "@/engine/costing";
 import type { Shipment } from "@/engine/types";
+import type { TKey } from "@/i18n";
 import { useT } from "@/i18n/useT";
 import { formatDateTime, formatMoney, formatNumber } from "@/lib/format";
 import { type ConfirmError, useApp } from "@/store";
+
+export const CONFIRM_ERROR: Partial<Record<ConfirmError, TKey>> = {
+  pickup_passed: "confirm.error.pickup_passed",
+  below_target: "confirm.error.below_target",
+};
 
 /**
  * Buchungen ohne Preisvereinbarung, die auf die Bestätigung der Leitstelle warten. Erst mit
@@ -75,14 +81,19 @@ export function ConfirmationList({
                       <span className="block font-semibold text-fg">
                         {formatMoney(result.revenue, lang)}
                       </span>
-                      <span className="block text-xs text-fg-muted">
+                      <span
+                        className={`block text-xs ${result.meetsTarget ? "text-fg-muted" : "text-bad-text"}`}
+                      >
                         {t("price.margin")} {formatNumber(result.marginPct, lang, 1)} %
+                        {!result.meetsTarget &&
+                          ` · ${t("confirm.belowTarget", { target: targetPct })}`}
                       </span>
                     </p>
                   )}
                   <Button
                     variant="primary"
                     icon={<Check className="h-4 w-4" aria-hidden />}
+                    disabled={result !== undefined && !result.meetsTarget}
                     onClick={() => {
                       const outcome = confirm(shipment.id);
                       setFailed(outcome.ok ? undefined : { id: shipment.id, error: outcome.error });
@@ -98,12 +109,7 @@ export function ConfirmationList({
       )}
       {failed && (
         <p className="mt-3 text-sm text-bad-text" role="alert">
-          {failed.id} ·{" "}
-          {t(
-            failed.error === "pickup_passed"
-              ? "confirm.error.pickup_passed"
-              : "confirm.error.other",
-          )}
+          {failed.id} · {t(CONFIRM_ERROR[failed.error] ?? "confirm.error.other")}
         </p>
       )}
     </>

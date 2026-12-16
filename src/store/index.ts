@@ -38,6 +38,7 @@ import {
   createRequest,
   directBooking,
   needsConfirmation,
+  tariffCheck,
   hasAgreement,
   isExpired,
   minReleasePrice,
@@ -79,10 +80,16 @@ export type BookResult =
 export type RequestResult =
   { ok: true; request: TransportRequest } | { ok: false; errors: (BookingError | "forbidden")[] };
 
-export type ReleaseError = "forbidden" | "not_open" | "offer_unavailable" | "below_target";
+export type ReleaseError =
+  | "forbidden"
+  | "not_open"
+  | "offer_unavailable"
+  | "below_target"
+  /** Der Tarif der Relation erreicht das Ziel nicht: keine Preisvereinbarung */
+  | "agreement_below_target";
 export type ReleaseResult = { ok: true } | { ok: false; error: ReleaseError };
 
-export type ConfirmError = "forbidden" | "not_pending" | "pickup_passed";
+export type ConfirmError = "forbidden" | "not_pending" | "pickup_passed" | "below_target";
 export type ConfirmResult = { ok: true } | { ok: false; error: ConfirmError };
 
 /** Mindestlänge einer Begründung, wie bei allen Entscheidungen der Leitstelle. */
@@ -546,6 +553,8 @@ export const useApp = create<AppState>()(
           const planned = released
             ? withReleased(created, released, now)
             : withRoute(created, now, input.offerId);
+          // Ohne Kalkulation ist die Wirtschaftlichkeit nicht belegt: keine Buchung ohne Preis
+          if (!planned.price) throw new BookingRejected(["offer_unavailable"]);
           const shipment: Shipment = unconfirmed ? { ...planned, status: "unconfirmed" } : planned;
           let audit = appendAudit(get().audit, {
             at: now.toISOString(),
@@ -602,6 +611,42 @@ export const useApp = create<AppState>()(
       const t = (key: TKey, vars?: TVars) => translate(get().lang, key, vars);
       const updateRequest = (id: string, change: Partial<TransportRequest>) =>
         get().requests.map((item) => (item.id === id ? { ...item, ...change } : item));
+      const meetsTarget = (quote: { total: number; cost?: number }, targetPct: number) =>
+        economics(quote.total, quote.cost ?? 0, targetPct).meetsTarget;
+      /**
+       * Zieht freigegebene Angebote zurück, die das Ziel nicht mehr erreichen: Die Anfrage geht
+       * zur neuen Kalkulation an die Leitstelle zurück.
+       */
+      const withdrawBelowTarget = (
+        requests: readonly TransportRequest[],
+        audit: AuditEntry[],
+        targetPct: number,
+      ): { requests: TransportRequest[]; audit: AuditEntry[]; count: number } => {
+        const now = simDate().toISOString();
+        let next = audit;
+        let count = 0;
+        const updated = requests.map((item) => {
+          if (item.status !== "offered" || !item.offer) return item;
+          if (meetsTarget(item.offer.quote, targetPct)) return item;
+          count += 1;
+          next = appendAudit(next, {
+            at: now,
+            actorRole: "system",
+            actor: SYSTEM,
+            action: "request.withdraw",
+            entityType: "request",
+            entityId: item.id,
+            reason: t("audit.reason.requestWithdrawn", { target: targetPct }),
+            details: {
+              offer: item.offer.offerId,
+              priceNet: item.offer.quote.total,
+              targetMarginPct: targetPct,
+            },
+          });
+          return { ...item, status: "open" as const, offer: undefined };
+        });
+        return { requests: updated, audit: next, count };
+      };
 
       return {
         session: DEFAULT_SESSION,
@@ -661,17 +706,21 @@ export const useApp = create<AppState>()(
           if (!can(session.role, "cost.view")) return false;
           const next = clampTarget(pct);
           if (next === previous) return false;
+          const audit = log({
+            actorRole: session.role,
+            actor: actorLabel(session),
+            action: "costing.target",
+            entityType: "system",
+            entityId: `tariff:${TARIFF.id}`,
+            reason: translate(lang, "audit.reason.targetMargin"),
+            details: { fromPct: previous, toPct: next },
+          });
+          // Offene Angebote unter dem neuen Ziel gehen zur neuen Kalkulation zurück
+          const withdrawn = withdrawBelowTarget(get().requests, audit, next);
           commit({
             targetMarginPct: next,
-            audit: log({
-              actorRole: session.role,
-              actor: actorLabel(session),
-              action: "costing.target",
-              entityType: "system",
-              entityId: `tariff:${TARIFF.id}`,
-              reason: translate(lang, "audit.reason.targetMargin"),
-              details: { fromPct: previous, toPct: next },
-            }),
+            requests: withdrawn.requests,
+            audit: withdrawn.audit,
           });
           return true;
         },
@@ -747,6 +796,10 @@ export const useApp = create<AppState>()(
             note: note.trim(),
           };
           const addAgreement = grant && !hasAgreement(agreements, request);
+          // Eine Preisvereinbarung gibt es nur, wenn der Tarif der Relation das Ziel erreicht
+          if (addAgreement && tariffCheck(request, now.getTime(), targetMarginPct).state !== "ok") {
+            return { ok: false, error: "agreement_below_target" };
+          }
           let audit = log({
             at: released.releasedAt,
             actorRole: session.role,
@@ -860,6 +913,12 @@ export const useApp = create<AppState>()(
             return { ok: false, errors: ["offer_unavailable"] };
           };
           if (isExpired(request, simMs())) return expire();
+          // Auch ein freigegebenes Angebot wird nicht unter dem geltenden Ziel gebucht
+          if (!meetsTarget(request.offer.quote, get().targetMarginPct)) {
+            const withdrawn = withdrawBelowTarget(requests, get().audit, get().targetMarginPct);
+            commit({ requests: withdrawn.requests, audit: withdrawn.audit });
+            return { ok: false, errors: ["below_target"] };
+          }
           const outcome = store(
             requestInput(request),
             session.role,
@@ -923,6 +982,10 @@ export const useApp = create<AppState>()(
           if (!study?.originOrgIds.includes(originOrgId)) return false;
           const relation = { studyId, originOrgId };
           if (hasAgreement(agreements, relation) === active) return false;
+          // Erteilt wird nur, wenn der Tarif der Relation den Ziel-Deckungsbeitrag erreicht
+          if (active && tariffCheck(relation, simMs(), get().targetMarginPct).state !== "ok") {
+            return false;
+          }
           const now = simDate().toISOString();
           commit({
             agreements: active
@@ -1048,6 +1111,10 @@ export const useApp = create<AppState>()(
             // Der Abholtermin ist verstrichen: die Buchung verfällt mit dem nächsten Fortschreiben
             get().advanceTo(now.getTime());
             return { ok: false, error: "pickup_passed" };
+          }
+          // Bestätigt wird nur, was den geltenden Ziel-Deckungsbeitrag erreicht
+          if (shipment.price && !meetsTarget(shipment.price, get().targetMarginPct)) {
+            return { ok: false, error: "below_target" };
           }
           const confirmation = { confirmedAt: now.toISOString(), confirmedBy: actorLabel(session) };
           commit({

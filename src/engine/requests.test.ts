@@ -22,6 +22,7 @@ import {
   relationStats,
   releasedQuote,
   suggestedPrice,
+  tariffCheck,
   visibleRequests,
 } from "./requests";
 import type { Quote } from "./types";
@@ -504,6 +505,105 @@ describe("Bestätigung der Buchung", () => {
       "Buchung durch die Leitstelle",
     );
     expect(own.ok && own.shipment.status).toBe("booked");
+  });
+});
+
+describe("Wirtschaftlichkeit auf jedem Buchungsweg", () => {
+  const relation = { studyId: "study-hlx-vac-118", originOrgId: "org-hcsp" };
+  const HIGH = 45;
+  const reasonText = "Relation wird regelmäßig gebucht";
+
+  it("prüft den Tarif einer Relation gegen das eingestellte Ziel", () => {
+    const base = tariffCheck(relation, simMs(), 30);
+    expect(base.state).toBe("ok");
+    expect(base.meeting).toBe(base.offers);
+    expect(base.minMarginPct).toBeGreaterThanOrEqual(30);
+    expect(tariffCheck(relation, simMs(), HIGH)).toMatchObject({ state: "below", meeting: 0 });
+    // Ein Ziel zwischen dem schwächsten und dem stärksten Angebot trifft nur einen Teil
+    if (base.maxMarginPct - base.minMarginPct > 0.2) {
+      const between = (base.minMarginPct + base.maxMarginPct) / 2;
+      expect(tariffCheck(relation, simMs(), between).state).toBe("partial");
+    }
+  });
+
+  it("erteilt keine Preisvereinbarung, wenn der Tarif das Ziel nicht erreicht", () => {
+    app().setTargetMargin(HIGH);
+    expect(app().setAgreement(relation.studyId, relation.originOrgId, true, reasonText)).toBe(
+      false,
+    );
+    expect(app().agreements).toHaveLength(2);
+    // Auch nicht zusammen mit einer Freigabe; ohne Vereinbarung bleibt die Freigabe möglich
+    const { id, offer } = submitted();
+    const price = suggestedPrice(offer.quote, HIGH);
+    expect(app().releaseRequest(id, offer.id, price, NOTE, true)).toEqual({
+      ok: false,
+      error: "agreement_below_target",
+    });
+    expect(app().requests.find((item) => item.id === id)?.status).toBe("open");
+    expect(app().releaseRequest(id, offer.id, price, NOTE, false)).toEqual({ ok: true });
+    expect(app().agreements).toHaveLength(2);
+
+    app().setTargetMargin(30);
+    expect(app().setAgreement(relation.studyId, relation.originOrgId, true, reasonText)).toBe(true);
+  });
+
+  it("zieht freigegebene Angebote zurück, wenn das Ziel angehoben wird", () => {
+    const { id, offer } = submitted();
+    app().releaseRequest(id, offer.id, offer.quote.total, NOTE, false);
+    app().setTargetMargin(HIGH);
+    const request = app().requests.find((item) => item.id === id)!;
+    expect(request.status).toBe("open");
+    expect(request.offer).toBeUndefined();
+    expect(app().audit.at(-1)).toMatchObject({ action: "request.withdraw", entityId: id });
+    asSponsor();
+    expect(app().acceptRequest(id)).toEqual({ ok: false, errors: ["offer_unavailable"] });
+    // Die Leitstelle kalkuliert neu, zum Zielpreis
+    app().setRole("control");
+    const price = suggestedPrice(offer.quote, HIGH);
+    expect(app().releaseRequest(id, offer.id, price, NOTE, false)).toEqual({ ok: true });
+    expect(verifyChain(app().audit).ok).toBe(true);
+  });
+
+  it("bucht auch ein freigegebenes Angebot nie unter dem geltenden Ziel", () => {
+    const { id, offer } = submitted();
+    app().releaseRequest(id, offer.id, offer.quote.total, NOTE, false);
+    // Das Ziel ändert sich, ohne dass das Angebot zurückgezogen wurde
+    useApp.setState({ targetMarginPct: HIGH });
+    asSponsor();
+    const count = app().shipments.length;
+    expect(app().acceptRequest(id)).toEqual({ ok: false, errors: ["below_target"] });
+    expect(app().shipments).toHaveLength(count);
+    expect(app().requests.find((item) => item.id === id)?.status).toBe("open");
+  });
+
+  it("bestätigt keine Buchung unter dem geltenden Ziel", () => {
+    const { id, offer } = submitted();
+    app().releaseRequest(id, offer.id, offer.quote.total, NOTE, false);
+    asSponsor();
+    const booked = app().acceptRequest(id);
+    if (!booked.ok) throw new Error(booked.errors.join(","));
+    app().setRole("control");
+    app().setTargetMargin(HIGH);
+    expect(app().confirmBooking(booked.shipment.id)).toEqual({ ok: false, error: "below_target" });
+    expect(app().shipments.find((item) => item.id === booked.shipment.id)?.status).toBe(
+      "unconfirmed",
+    );
+    app().setTargetMargin(30);
+    expect(app().confirmBooking(booked.shipment.id)).toEqual({ ok: true });
+  });
+
+  it("lässt auch mit Preisvereinbarung nichts unter dem Ziel direkt buchen", () => {
+    app().setTargetMargin(HIGH);
+    asSponsor();
+    expect(app().book(agreed(), "Planmäßiger Versand")).toEqual({
+      ok: false,
+      errors: ["below_target"],
+    });
+    app().setRole("control");
+    expect(app().book(agreed(), "Buchung durch die Leitstelle")).toEqual({
+      ok: false,
+      errors: ["below_target"],
+    });
   });
 });
 

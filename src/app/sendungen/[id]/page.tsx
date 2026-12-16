@@ -23,6 +23,7 @@ import { TelemetryCard } from "@/components/live/TelemetryCard";
 import { liveTone, remainingText, whereText } from "@/components/live/where";
 import { RouteMap } from "@/components/map/RouteMap";
 import { stepIdLabel, stepTitle } from "@/components/route/describe";
+import { CONFIRM_ERROR } from "@/components/costing/ConfirmationList";
 import { CostCard } from "@/components/price/CostCard";
 import { DispositionCard } from "@/components/report/DispositionCard";
 import { DisruptionPanel } from "@/components/route/DisruptionPanel";
@@ -245,11 +246,7 @@ export default function ShipmentPage() {
       )}
       {confirmError && (
         <p className="text-sm text-bad-text" role="alert">
-          {t(
-            confirmError === "pickup_passed"
-              ? "confirm.error.pickup_passed"
-              : "confirm.error.other",
-          )}
+          {t(CONFIRM_ERROR[confirmError] ?? "confirm.error.other")}
         </p>
       )}
       {shipment.confirmation && (

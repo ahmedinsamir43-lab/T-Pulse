@@ -585,6 +585,7 @@ export type AuditAction =
   | "request.reject"
   | "request.decline"
   | "request.expire"
+  | "request.withdraw"
   | "agreement.grant"
   | "agreement.revoke"
   | "demo.seed";

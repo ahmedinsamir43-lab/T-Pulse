@@ -22,6 +22,7 @@ import { QUOTE_STEP_MS } from "@/engine/offers";
 import {
   customerStats,
   hasAgreement,
+  tariffCheck,
   minReleasePrice,
   relationKey,
   suggestedPrice,
@@ -45,6 +46,7 @@ const RELEASE_ERROR: Record<ReleaseError, TKey> = {
   not_open: "request.error.notOpen",
   offer_unavailable: "request.error.unavailable",
   below_target: "request.error.belowTarget",
+  agreement_below_target: "request.error.agreementBelowTarget",
 };
 
 /**
@@ -144,6 +146,11 @@ function RequestCalc({ request, targetPct }: { request: TransportRequest; target
   const originTz = orgNode(request.originOrgId)?.tz;
   const destTz = orgNode(study.destOrgId)?.tz;
   const agreed = hasAgreement(agreements, request);
+  // Eine Preisvereinbarung gibt es nur, wenn der Tarif der Relation das Ziel erreicht
+  const grantable = useMemo(
+    () => tariffCheck(request, now, targetPct).state === "ok",
+    [request, now, targetPct],
+  );
 
   const quote = selected?.offer.quote;
   const floor = quote ? minReleasePrice(quote, targetPct) : 0;
@@ -365,13 +372,20 @@ function RequestCalc({ request, targetPct }: { request: TransportRequest; target
                 <label className="flex items-start gap-2.5 text-sm text-fg">
                   <input
                     type="checkbox"
-                    checked={grant}
+                    checked={grant && grantable}
+                    disabled={!grantable}
                     onChange={(event) => setGrant(event.target.checked)}
                     className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
                   />
                   <span>
                     {t("request.grant")}
-                    <span className="block text-xs text-fg-subtle">{t("request.grantHint")}</span>
+                    <span
+                      className={`block text-xs ${grantable ? "text-fg-subtle" : "text-warn-text"}`}
+                    >
+                      {grantable
+                        ? t("request.grantHint")
+                        : t("request.grantBlocked", { target: targetPct })}
+                    </span>
                   </span>
                 </label>
               )}
@@ -381,7 +395,13 @@ function RequestCalc({ request, targetPct }: { request: TransportRequest; target
                   icon={<Check className="h-4 w-4" aria-hidden />}
                   disabled={!priceValid}
                   onClick={() => {
-                    const outcome = release(request.id, selected.offer.id, price, note, grant);
+                    const outcome = release(
+                      request.id,
+                      selected.offer.id,
+                      price,
+                      note,
+                      grant && grantable,
+                    );
                     setError(outcome.ok ? null : outcome.error);
                   }}
                 >

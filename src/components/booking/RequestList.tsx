@@ -220,7 +220,9 @@ function RequestItem({ request }: { request: TransportRequest }) {
           {t(
             errors.includes("no_logger_available")
               ? "booking.error.no_logger_available"
-              : "request.error.unavailable",
+              : errors.includes("below_target")
+                ? "request.error.recalc"
+                : "request.error.unavailable",
           )}
         </p>
       )}

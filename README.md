@@ -260,10 +260,18 @@ gehören Anmeldung, eine Datenbank und ein nicht erratbarer Tracking-Code dazu (
   Auftragswert und Deckungsbeitrag. Ab zwei Buchungen ohne Vereinbarung ist die Relation als
   „häufig gebucht“ markiert; erteilen und widerrufen kann nur die Leitstelle, jeweils mit
   Begründung im Audit Trail. Eine Vereinbarung lässt sich auch direkt mit einer Freigabe erteilen.
+  Die Spalte „Deckungsbeitrag laut Tarif“ prüft jede Relation gegen das eingestellte Ziel: Erteilt
+  wird eine Vereinbarung nur, wenn alle Tarifangebote der Relation das Ziel erreichen. Fällt der
+  Tarif später unter das Ziel, laufen die betroffenen Angebote wieder über die Anfrage; erreicht
+  kein Angebot mehr das Ziel, ruht die Vereinbarung.
 - **Wirtschaftlichkeit geht vor** – Kein Weg führt unter den Ziel-Deckungsbeitrag: Die Freigabe
   eines Preises unter dem Zielpreis ist gesperrt, Kunden sehen nur Angebote im Ziel, und auch die
   Leitstelle selbst kann ein Angebot unter dem Ziel nicht buchen. Hebt die Leitstelle das Ziel an,
-  fallen betroffene Angebote aus der Sofortbuchung und laufen über die Anfrage.
+  fallen betroffene Angebote aus der Sofortbuchung und laufen über die Anfrage; bereits
+  freigegebene Angebote unter dem neuen Ziel werden zurückgezogen und gehen zur neuen Kalkulation
+  in den Posteingang, und eine wartende Buchung unter dem Ziel lässt sich nicht bestätigen.
+  Gebucht wird außerdem nur mit Kalkulation: Ohne Preis entsteht keine Sendung. Maßgeblich ist
+  immer das eingestellte Ziel, nicht ein fester Wert.
 - **Preis im Detail** – Jede Position der Kalkulation entspricht einem Schritt der Kette oder einer
   gebuchten Leistung: Verpackung, Datenlogger, Abholung, Exportabfertigung, Luftfracht je Flug,
   Umladung, Re-Icing, Importverzollung, Zustellung, Überwachung; dazu Zuschläge für kurzen Vorlauf,

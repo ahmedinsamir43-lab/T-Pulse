@@ -924,11 +924,14 @@ export const de = {
   "action.request.reject": "Anfrage abgelehnt",
   "action.request.decline": "Angebot abgelehnt",
   "action.request.expire": "Angebot verfallen",
+  "action.request.withdraw": "Angebot zurückgezogen",
   "action.agreement.grant": "Preisvereinbarung erteilt",
   "action.agreement.revoke": "Preisvereinbarung widerrufen",
   "audit.reason.agreementFromRequest": "Preisvereinbarung mit der Freigabe zu Anfrage {id}",
   "audit.reason.requestReleased": "Angebot nach Kalkulation der Leitstelle freigegeben",
   "audit.reason.requestExpired": "Gültigkeit des freigegebenen Angebots abgelaufen",
+  "audit.reason.requestWithdrawn":
+    "Angebot erreicht den Ziel-Deckungsbeitrag von {target} % nicht mehr; neue Kalkulation",
   "audit.reason.bookingConfirmed":
     "Buchung von der Leitstelle bestätigt; der Transport kann starten",
   "audit.reason.bookingLapsed": "Bis zum Abholtermin nicht bestätigt; die Buchung ist verfallen",
@@ -970,6 +973,12 @@ export const de = {
   "request.error.unavailable":
     "Das Angebot ist nicht mehr verfügbar. Bitte stellen Sie eine neue Anfrage.",
   "request.error.notOpen": "Die Anfrage ist bereits bearbeitet.",
+  "request.error.agreementBelowTarget":
+    "Keine Preisvereinbarung möglich: Der Tarif dieser Relation erreicht den Ziel-Deckungsbeitrag nicht. Bitte ohne Vereinbarung freigeben.",
+  "request.error.recalc":
+    "Das Angebot wird neu kalkuliert. Den neuen Preis sehen Sie hier, sobald die Leitstelle ihn freigegeben hat.",
+  "request.grantBlocked":
+    "Zurzeit nicht möglich: Der Tarif dieser Relation erreicht den Ziel-Deckungsbeitrag von {target} % nicht.",
   "request.error.belowTarget":
     "Der Preis liegt unter dem Zielpreis. Ein Angebot unter dem Ziel-Deckungsbeitrag wird nicht freigegeben.",
   "request.inbox": "Anfragen der Kunden",
@@ -1008,6 +1017,9 @@ export const de = {
   "confirm.decline": "Buchung ablehnen",
   "confirm.error.pickup_passed": "Der Abholtermin ist verstrichen. Die Buchung ist verfallen.",
   "confirm.error.other": "Die Buchung ist bereits bearbeitet.",
+  "confirm.error.below_target":
+    "Die Buchung erreicht den geltenden Ziel-Deckungsbeitrag nicht und wird nicht bestätigt. Bitte ablehnen und neu kalkulieren.",
+  "confirm.belowTarget": "unter Ziel {target} %",
   "confirm.bannerControl":
     "Diese Buchung wartet auf Ihre Bestätigung. Der Transport startet erst danach.",
   "confirm.bannerCustomer":
@@ -1032,6 +1044,15 @@ export const de = {
     "Auf Relationen mit Preisvereinbarung sehen Kunden die Preise sofort und buchen ohne Rückfrage. Alle anderen laufen über Anfrage und Freigabe.",
   "agreement.col.bookings": "Buchungen",
   "agreement.col.mode": "Buchungsweg",
+  "agreement.col.tariff": "Deckungsbeitrag laut Tarif",
+  "agreement.tariff.ok": "Ziel {target} % eingehalten",
+  "agreement.tariff.partial": "teils unter Ziel {target} %",
+  "agreement.tariff.below": "unter Ziel {target} %",
+  "agreement.tariff.none": "keine Verbindung",
+  "agreement.partialHint": "Angebote unter dem Ziel laufen über die Anfrage",
+  "agreement.suspended": "Ruht",
+  "agreement.suspendedHint": "kein Angebot erreicht das Ziel: Buchung nur über Anfrage",
+  "agreement.grantBlocked": "Keine Vereinbarung: Tarif unter Ziel",
   "agreement.col.action": "Aktion",
   "agreement.active": "Preisvereinbarung",
   "agreement.onRequest": "Auf Anfrage",
